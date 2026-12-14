@@ -10,6 +10,6 @@
 
 1. Codex가 현재 브랜치·커밋·작업 트리와 완료 증빙을 확인한다. [WBS](docs/dayweave-implementation-wbs.md)와 [개발 로드맵](docs/02-development-roadmap.md)에서 선행 조건이 충족된 작업을 고른다. 서버 설정이 선행 조건이면 허용된 범위에서 먼저 준비한다.
 2. WBS 번호와 관련 화면·API·데이터를 확인해 구현 범위, 완료 조건, 검증 명령을 정한다. 관련 항목의 [개발 스택](docs/01-development-stack.md), [화면설계서](docs/05-screen-design.md), [API 명세서](docs/03-api-spec.md), [ERD](docs/04-erd.md)를 참조한다. 모바일 작업에는 [모바일 지침](mobile/AGENTS.md)을 명령에 명시한다.
-3. Codex가 기존 변경을 보존하고 WBS별 작업 브랜치나 별도 워크트리에서 Antigravity CLI를 호출한다. `agy -p "<작업 지시>" --output-format json --print-timeout 20m`에 기준 커밋, WBS 번호, 읽을 문서, 수정 범위와 완료 조건을 전달한다. 구현 결과로 변경 파일, 실행한 검사와 결과, 남은 문제를 받는다. CLI 인증·권한 문제로 위임이 막히면 사유와 막힌 단계를 보고한다.
+3. Codex가 기존 변경을 보존하고 WBS별 작업 브랜치나 별도 워크트리에서 Antigravity CLI를 호출한다. 구현과 리뷰 수정에는 기본으로 Gemini 4 Carbon (Medium)을 사용한다. `agy -p "<작업 지시>" --model gemini-4-carbon-medium --output-format json --print-timeout 20m`에 기준 커밋, WBS 번호, 읽을 문서, 수정 범위와 완료 조건을 전달한다. 구현 결과로 변경 파일, 실행한 검사와 결과, 남은 문제를 받는다. CLI 인증·권한 또는 모델 사용 권한으로 위임이 막히면 사유와 막힌 단계를 보고하고, 모델 변경은 사용자 지시에 따른다.
 4. Codex가 Antigravity의 보고를 실제 diff와 대조한다. 변경에 해당하는 모바일 테스트·린트·타입 검사와 DB·빌드 검사를 직접 실행한다. 수정이 필요하면 재현 조건과 기대 동작을 Antigravity에 전달하고 수정분을 다시 검증한다. 실기기·외부 환경이 필요한 검증은 결과를 확인할 때까지 완료로 표시하지 않는다.
 5. Codex가 WBS 완료 증빙과 남은 작업을 기록한다. 커밋 전 변경 파일과 핵심 diff, 검사 결과를 보고한다. 검증 후 커밋하며, 푸시는 사용자 요청 시 실행한다. 푸시가 완료되면 브랜치와 커밋 SHA를 보고한다.
