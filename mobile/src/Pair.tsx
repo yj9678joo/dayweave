@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import { View, Text, Alert } from "react-native";
+import { View, Text } from "react-native";
 import { backend } from "./backend";
-import { Btn, Field, Tag, role, s, message } from "./ui";
+import { Btn, Field, Tag, alert, role, s, message } from "./ui";
 import { visibleOn, type Entry } from "./domain";
 type Appointment = { id: string; day: string; title: string };
 export function Pair({
@@ -74,7 +74,7 @@ export function Pair({
       after?.(r.data);
       await refresh();
     } catch (e) {
-      Alert.alert("공유 일정", message(e));
+      alert("공유 일정", message(e));
     }
   }
   if (!backend || owner === "local")
@@ -211,7 +211,7 @@ export function Pair({
           <Btn
             text="연결 해제"
             onPress={() =>
-              Alert.alert("연결을 해제할까요?", "공동 약속도 삭제됩니다.", [
+              alert("연결을 해제할까요?", "공동 약속도 삭제됩니다.", [
                 { text: "취소" },
                 {
                   text: "해제",

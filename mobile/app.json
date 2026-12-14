@@ -8,7 +8,8 @@
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
     "platforms": [
-      "ios"
+      "ios",
+      "web"
     ],
     "ios": {
       "supportsTablet": false,
@@ -18,8 +19,20 @@
         "ITSAppUsesNonExemptEncryption": false
       }
     },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/favicon.png"
+    },
     "plugins": [
-      "expo-router",
+      [
+        "expo-router",
+        {
+          "headers": {
+            "Cross-Origin-Embedder-Policy": "credentialless",
+            "Cross-Origin-Opener-Policy": "same-origin"
+          }
+        }
+      ],
       "expo-sqlite",
       "expo-secure-store",
       "expo-apple-authentication",

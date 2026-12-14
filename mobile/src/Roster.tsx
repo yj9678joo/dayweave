@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Alert, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import * as Picker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as Photos from "expo-image-picker";
 import { dates, rosterChanges, type Item, type Entry } from "./domain";
 import { backend } from "./backend";
-import { Btn, Field, s, message } from "./ui";
+import { Btn, Field, alert, s, message } from "./ui";
 import { PhotoRows } from "./PhotoRows";
 import { csvRow, rowForMonth } from "./rosterRows";
 export function Roster({
@@ -41,8 +41,10 @@ export function Roster({
         ],
       });
       if (r.canceled) return;
-      const file = new File(r.assets[0].uri);
-      if (file.size > 1000000) throw Error("1MB 이하 CSV를 선택해 주세요.");
+      const picked = r.assets[0];
+      const file = picked.file ?? new File(picked.uri);
+      if ((file.size ?? picked.size ?? 0) > 1000000)
+        throw Error("1MB 이하 CSV를 선택해 주세요.");
       const table = (await file.text())
         .replace(/^\uFEFF/, "")
         .trimEnd()
@@ -50,7 +52,7 @@ export function Roster({
         .map(csvRow);
       setRows(table);
     } catch (e) {
-      Alert.alert("CSV", message(e));
+      alert("CSV", message(e));
     }
   }
   async function photo() {
@@ -64,7 +66,7 @@ export function Roster({
       if (img.canceled) return;
       setAsset(img.assets[0]);
     } catch (e) {
-      Alert.alert("사진 선택", message(e));
+      alert("사진 선택", message(e));
     }
   }
   async function upload(images: string[]) {
@@ -87,10 +89,10 @@ export function Roster({
     try {
       const changes = rosterChanges(month, values, items);
       if (!changes.length) {
-        Alert.alert("변경된 근무가 없습니다.");
+        alert("변경된 근무가 없습니다.");
         return;
       }
-      Alert.alert(
+      alert(
         "변경 확인",
         changes
           .map(
@@ -114,7 +116,7 @@ export function Roster({
         ],
       );
     } catch (e) {
-      Alert.alert("미리보기", message(e));
+      alert("미리보기", message(e));
     }
   }
   return (
@@ -142,7 +144,7 @@ export function Roster({
               set(rowForMonth(rows[0], row, days.length));
               setRows([]);
             } catch (e) {
-              Alert.alert("양식 확인", message(e));
+              alert("양식 확인", message(e));
             }
           }}
         />

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
-  Alert,
   AppState,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -13,8 +13,8 @@ import * as Apple from "expo-apple-authentication";
 import * as N from "expo-notifications";
 import { backend, appleCredential, signIn } from "../backend";
 import { dates, fresh, visibleOn, ymd, type Entry, type Item } from "../domain";
-import { CalendarStore } from "../store";
-import { Btn, Tag, c, role, s, message, type RoleKey } from "../ui";
+import { CalendarStore, prepareStore } from "../store";
+import { Btn, Tag, alert, c, role, s, message, type RoleKey } from "../ui";
 import { Editor } from "../Editor";
 import { Pair } from "../Pair";
 import { Roster } from "../Roster";
@@ -22,6 +22,7 @@ import { reminders } from "../reminders";
 
 export default function Home() {
   const [owner, setOwner] = useState<string | null>(backend ? null : "local"),
+    [prepared, setPrepared] = useState(""),
     [error, setError] = useState("");
   useEffect(() => {
     if (!backend) return;
@@ -30,7 +31,25 @@ export default function Home() {
     );
     return () => data.subscription.unsubscribe();
   }, []);
-  if (owner) return <Calendar key={owner} owner={owner} />;
+  useEffect(() => {
+    if (Platform.OS !== "web" || !owner) return;
+    let active = true;
+    void prepareStore(owner)
+      .then(() => {
+        if (active) {
+          setError("");
+          setPrepared(owner);
+        }
+      })
+      .catch((e) => {
+        if (active) setError(message(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [owner]);
+  const ready = Platform.OS !== "web" || (!!owner && prepared === owner);
+  if (owner && ready) return <Calendar key={owner} owner={owner} />;
   return (
     <SafeAreaView style={s.page}>
       <View style={s.content}>
@@ -38,17 +57,25 @@ export default function Home() {
         <Text>
           {owner === null
             ? "계정 확인 중…"
-            : "내 근무표와 함께할 날을 한눈에 보세요."}
+            : owner
+              ? "저장소 준비 중…"
+              : "내 근무표와 함께할 날을 한눈에 보세요."}
         </Text>
-        {owner !== null && (
-          <Apple.AppleAuthenticationButton
-            buttonType={Apple.AppleAuthenticationButtonType.SIGN_IN}
-            buttonStyle={Apple.AppleAuthenticationButtonStyle.BLACK}
-            cornerRadius={12}
-            style={{ height: 48 }}
-            onPress={() => signIn().catch((e) => setError(message(e)))}
-          />
-        )}
+        {owner === "" &&
+          (Platform.OS === "ios" ? (
+            <Apple.AppleAuthenticationButton
+              buttonType={Apple.AppleAuthenticationButtonType.SIGN_IN}
+              buttonStyle={Apple.AppleAuthenticationButtonStyle.BLACK}
+              cornerRadius={12}
+              style={{ height: 48 }}
+              onPress={() => signIn().catch((e) => setError(message(e)))}
+            />
+          ) : (
+            <>
+              <Text style={s.muted}>Apple 로그인은 iOS에서만 지원됩니다.</Text>
+              <Btn text="로컬 모드로 열기" onPress={() => setOwner("local")} />
+            </>
+          ))}
         <Text>{error}</Text>
       </View>
     </SafeAreaView>
@@ -75,7 +102,7 @@ function Calendar({ owner }: { owner: string }) {
     setConflicts(store.conflicts());
   }, [store]);
   const sync = useCallback(async () => {
-    if (!backend || !alive.current) return;
+    if (!backend || owner === "local" || !alive.current) return;
     try {
       await store.sync(backend, () => alive.current);
       if (alive.current) setStatus("");
@@ -84,7 +111,7 @@ function Calendar({ owner }: { owner: string }) {
     } finally {
       reload();
     }
-  }, [store, reload]);
+  }, [store, reload, owner]);
   useEffect(() => {
     alive.current = true;
     const off = NetInfo.addEventListener((info) => {
@@ -143,7 +170,7 @@ function Calendar({ owner }: { owner: string }) {
       await reminders([], "");
     } catch (e) {
       alive.current = true;
-      Alert.alert("계정", message(e));
+      alert("계정", message(e));
     }
   }
   const days = dates(day.slice(0, 7)),
@@ -205,7 +232,7 @@ function Calendar({ owner }: { owner: string }) {
           <Btn
             text="삭제"
             onPress={() =>
-              Alert.alert("기록을 삭제할까요?", title, [
+              alert("기록을 삭제할까요?", title, [
                 { text: "취소" },
                 {
                   text: "삭제",
@@ -248,7 +275,7 @@ function Calendar({ owner }: { owner: string }) {
                 <Btn
                   text="로그아웃"
                   onPress={() =>
-                    Alert.alert(
+                    alert(
                       "로그아웃",
                       pending
                         ? "미전송 " +
@@ -269,7 +296,7 @@ function Calendar({ owner }: { owner: string }) {
                 <Btn
                   text="계정 삭제"
                   onPress={() =>
-                    Alert.alert(
+                    alert(
                       "계정과 데이터를 삭제할까요?",
                       "Apple 본인 확인 후 복원할 수 없습니다.",
                       [
@@ -320,12 +347,15 @@ function Calendar({ owner }: { owner: string }) {
                   throw Error("같은 기록이 있습니다.");
                 save([{ id: edit.id ?? canonical?.id, body: e }]);
                 setEdit(null);
-                if (e.remind)
-                  void N.requestPermissionsAsync()
-                    .then(() => reminders(store.items(), owner))
-                    .catch((err) => Alert.alert("알림", message(err)));
+                if (e.remind) {
+                  if (Platform.OS === "ios")
+                    void N.requestPermissionsAsync()
+                      .then(() => reminders(store.items(), owner))
+                      .catch((err) => alert("알림", message(err)));
+                  else alert("알림", "기기 알림은 iOS에서만 지원됩니다.");
+                }
               } catch (err) {
-                Alert.alert("저장", message(err));
+                alert("저장", message(err));
               }
             }}
           />

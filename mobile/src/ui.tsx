@@ -1,9 +1,12 @@
 import {
+  Alert,
+  Platform,
   Pressable,
   Text,
   TextInput,
   View,
   StyleSheet,
+  type AlertButton,
   type TextInputProps,
 } from "react-native";
 export const c = {
@@ -109,6 +112,36 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
       />
     </View>
   );
+}
+export function alert(
+  title: string,
+  detail?: string,
+  buttons?: AlertButton[],
+) {
+  if (Platform.OS !== "web") {
+    Alert.alert(title, detail, buttons);
+    return;
+  }
+  const body = [title, detail].filter(Boolean).join("\n\n");
+  if (!buttons || buttons.length <= 1) {
+    window.alert(body);
+    buttons?.[0]?.onPress?.();
+    return;
+  }
+  if (buttons.length === 2) {
+    const [cancel, confirm] = buttons;
+    if (window.confirm(body)) confirm.onPress?.();
+    else cancel.onPress?.();
+    return;
+  }
+  const [cancel, ...actions] = buttons;
+  for (const action of actions) {
+    if (window.confirm(body + "\n\n[" + (action.text ?? "확인") + "]")) {
+      action.onPress?.();
+      return;
+    }
+  }
+  cancel.onPress?.();
 }
 export function message(e: unknown) {
   return typeof e === "object" && e && "message" in e

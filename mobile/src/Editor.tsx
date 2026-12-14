@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View, Switch } from "react-native";
+import { Platform, Text, View, Switch } from "react-native";
 import { type Entry } from "./domain";
 import { Btn, Field, s } from "./ui";
 export function Editor({
@@ -131,10 +131,15 @@ export function Editor({
             ))}
           </View>
           <View style={s.row}>
-            <Text>시작 알림</Text>
+            <Text>
+              {Platform.OS === "ios" ? "시작 알림" : "시작 알림 (iOS 전용)"}
+            </Text>
             <Switch
-              value={!!e.remind}
-              onValueChange={(remind) => change({ remind })}
+              disabled={Platform.OS !== "ios"}
+              value={Platform.OS === "ios" && !!e.remind}
+              onValueChange={(remind) => {
+                if (Platform.OS === "ios") change({ remind });
+              }}
             />
           </View>
         </>

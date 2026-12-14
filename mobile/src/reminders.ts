@@ -1,7 +1,9 @@
+import { Platform } from "react-native";
 import * as N from "expo-notifications";
 import { offset, occurs, ymd, type Item } from "./domain";
 let chain = Promise.resolve();
 export function reminders(items: Item[], owner: string) {
+  if (Platform.OS !== "ios") return Promise.resolve();
   const job = async () => {
     const desired: { id: string; title: string; at: number }[] = [];
     const today = ymd(new Date());

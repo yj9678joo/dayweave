@@ -1,19 +1,33 @@
 import "react-native-url-polyfill/auto";
+import { Platform } from "react-native";
 import { createClient, processLock } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
 import * as Apple from "expo-apple-authentication";
 import * as Crypto from "expo-crypto";
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+const storage =
+  Platform.OS === "web"
+    ? {
+        getItem: async (k: string) =>
+          typeof localStorage === "undefined" ? null : localStorage.getItem(k),
+        setItem: async (k: string, v: string) => {
+          if (typeof localStorage !== "undefined") localStorage.setItem(k, v);
+        },
+        removeItem: async (k: string) => {
+          if (typeof localStorage !== "undefined") localStorage.removeItem(k);
+        },
+      }
+    : {
+        getItem: SecureStore.getItemAsync,
+        setItem: SecureStore.setItemAsync,
+        removeItem: SecureStore.deleteItemAsync,
+      };
 export const backend =
   url && key
     ? createClient(url, key, {
         auth: {
-          storage: {
-            getItem: SecureStore.getItemAsync,
-            setItem: SecureStore.setItemAsync,
-            removeItem: SecureStore.deleteItemAsync,
-          },
+          storage,
           autoRefreshToken: true,
           persistSession: true,
           detectSessionInUrl: false,
@@ -22,6 +36,8 @@ export const backend =
       })
     : null;
 export async function appleCredential() {
+  if (Platform.OS !== "ios" || !(await Apple.isAvailableAsync()))
+    throw Error("Apple 로그인은 iOS에서만 지원됩니다.");
   const nonce = Crypto.randomUUID();
   const hashed = await Crypto.digestStringAsync(
     Crypto.CryptoDigestAlgorithm.SHA256,

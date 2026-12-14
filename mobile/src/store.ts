@@ -16,6 +16,10 @@ export type Conflict = {
   remote: Entry | null;
   revision: number;
 };
+export async function prepareStore(owner: string) {
+  if (!/^[a-z0-9-]+$/i.test(owner)) throw Error("계정 식별 오류");
+  await SQLite.openDatabaseAsync("calendar-" + owner + ".db");
+}
 export class CalendarStore {
   private db: SQLite.SQLiteDatabase;
   private busy = false;
