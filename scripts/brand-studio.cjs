@@ -10,6 +10,7 @@ const UI_PATH = path.join(ROOT, "mobile", "src", "ui.tsx");
 const ICON_PATH = path.join(ROOT, "mobile", "assets", "icon.png");
 
 const KEYS = ["ink", "muted", "accent", "line", "paper", "pale"];
+const ROLE_KEYS = ["나", "상대", "우리"];
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 function readCurrentColors() {
@@ -22,7 +23,32 @@ function readCurrentColors() {
       if (m) colors[key] = m[1].toLowerCase();
     }
   }
-  return colors;
+  const roleBlock = src.match(/export const role = \{([\s\S]*?)\} as const;/);
+  const roleColors = {};
+  if (roleBlock) {
+    for (const who of ROLE_KEYS) {
+      const line = roleBlock[1].match(
+        new RegExp(who + ":\\s*\\{([^}]+)\\}"),
+      );
+      if (line) {
+        const cm = line[1].match(/color:\s*(c\.accent|"#[0-9a-fA-F]{6}")/);
+        const bm = line[1].match(/bg:\s*(c\.pale|"#[0-9a-fA-F]{6}")/);
+        roleColors[who] = {
+          color: cm
+            ? cm[1] === "c.accent"
+              ? colors.accent || "#5a4ac4"
+              : cm[1].replaceAll('"', "").toLowerCase()
+            : colors.accent || "#5a4ac4",
+          bg: bm
+            ? bm[1] === "c.pale"
+              ? colors.pale || "#e4e3ed"
+              : bm[1].replaceAll('"', "").toLowerCase()
+            : colors.pale || "#e4e3ed",
+        };
+      }
+    }
+  }
+  return { colors, roleColors };
 }
 
 function applyBrandColors(payload) {
@@ -39,7 +65,21 @@ function applyBrandColors(payload) {
     normalized[key] = val;
   }
 
-  const src = fs.readFileSync(UI_PATH, "utf8");
+  let normalizedRole = null;
+  if (payload?.roleColors && typeof payload.roleColors === "object") {
+    normalizedRole = {};
+    for (const who of ROLE_KEYS) {
+      const entry = payload.roleColors[who];
+      const color = String(entry?.color || "").trim().toLowerCase();
+      const bg = String(entry?.bg || "").trim().toLowerCase();
+      if (!HEX_RE.test(color) || !HEX_RE.test(bg)) {
+        throw new Error(`유효하지 않은 일정 색상입니다: ${who}`);
+      }
+      normalizedRole[who] = { color, bg };
+    }
+  }
+
+  let src = fs.readFileSync(UI_PATH, "utf8");
   const replacement = [
     "export const c = {",
     `  ink: "${normalized.ink}",`,
@@ -54,14 +94,27 @@ function applyBrandColors(payload) {
   if (!/export const c = \{[\s\S]*?\};/.test(src)) {
     throw new Error("mobile/src/ui.tsx에서 export const c 블록을 찾을 수 없습니다.");
   }
+  src = src.replace(/export const c = \{[\s\S]*?\};/, replacement);
 
-  fs.writeFileSync(UI_PATH, src.replace(/export const c = \{[\s\S]*?\};/, replacement), "utf8");
+  if (normalizedRole && /export const role = \{[\s\S]*?\} as const;/.test(src)) {
+    const roleReplacement = [
+      "export const role = {",
+      `  나: { color: "${normalizedRole.나.color}", bg: "${normalizedRole.나.bg}" },`,
+      `  상대: { color: "${normalizedRole.상대.color}", bg: "${normalizedRole.상대.bg}" },`,
+      `  우리: { color: "${normalizedRole.우리.color}", bg: "${normalizedRole.우리.bg}" },`,
+      "} as const;",
+    ].join("\n");
+    src = src.replace(/export const role = \{[\s\S]*?\} as const;/, roleReplacement);
+  }
+
+  fs.writeFileSync(UI_PATH, src, "utf8");
   fs.writeFileSync(
     THEME_PATH,
     JSON.stringify(
       {
         colors: normalized,
-        iconId: payload.iconId || "cal-weave",
+        ...(normalizedRole ? { roleColors: normalizedRole } : {}),
+        iconId: payload.iconId || "cal-overlap",
         inverted: Boolean(payload.inverted),
         updatedAt: new Date().toISOString(),
       },
@@ -70,7 +123,7 @@ function applyBrandColors(payload) {
     ) + "\n",
     "utf8",
   );
-  return normalized;
+  return { colors: normalized, roleColors: normalizedRole };
 }
 
 function applyIcon(payload) {
@@ -124,14 +177,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && req.url === "/api/brand") {
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ colors: readCurrentColors() }));
+      res.end(JSON.stringify(readCurrentColors()));
       return;
     }
     if (req.method === "POST" && req.url === "/api/apply-brand") {
       const body = await readJsonBody(req);
-      const colors = applyBrandColors(body);
+      const applied = applyBrandColors(body);
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-      res.end(JSON.stringify({ ok: true, colors }));
+      res.end(JSON.stringify({ ok: true, ...applied }));
       return;
     }
     if (req.method === "POST" && req.url === "/api/apply-icon") {

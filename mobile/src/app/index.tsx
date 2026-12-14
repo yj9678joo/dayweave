@@ -14,7 +14,7 @@ import * as N from "expo-notifications";
 import { backend, appleCredential, signIn } from "../backend";
 import { dates, fresh, visibleOn, ymd, type Entry, type Item } from "../domain";
 import { CalendarStore } from "../store";
-import { Btn, c, s, message } from "../ui";
+import { Btn, Tag, c, role, s, message, type RoleKey } from "../ui";
 import { Editor } from "../Editor";
 import { Pair } from "../Pair";
 import { Roster } from "../Roster";
@@ -63,7 +63,7 @@ function Calendar({ owner }: { owner: string }) {
     [conflicts, setConflicts] = useState(() => store.conflicts());
   const [day, setDay] = useState(() => ymd(new Date())),
     [online, setOnline] = useState(false),
-    [tab, setTab] = useState("나"),
+    [tab, setTab] = useState<RoleKey>("나"),
     [status, setStatus] = useState("");
   const [edit, setEdit] = useState<{ id?: string; body: Entry } | null>(null),
     [roster, setRoster] = useState(false),
@@ -159,12 +159,25 @@ function Calendar({ owner }: { owner: string }) {
     if (i.body.kind === "journal")
       title =
         [i.body.mood, i.body.intensity].filter(Boolean).join(" · ") || title;
+    const isSchedule = i.body.kind !== "code";
     return (
-      <View style={s.card} key={i.id}>
-        <Text style={s.sub}>
-          {i.body.done ? "✓ " : ""}
-          {title}
-        </Text>
+      <View
+        style={[
+          s.card,
+          isSchedule && {
+            borderLeftWidth: 4,
+            borderLeftColor: role.나.color,
+          },
+        ]}
+        key={i.id}
+      >
+        <View style={s.row}>
+          {isSchedule && <Tag who="나" />}
+          <Text style={s.sub}>
+            {i.body.done ? "✓ " : ""}
+            {title}
+          </Text>
+        </View>
         <Text style={s.muted}>
           {i.body.start
             ? i.body.start +
@@ -327,15 +340,32 @@ function Calendar({ owner }: { owner: string }) {
         ) : (
           <>
             <View style={s.row}>
-              {["나", "상대", "우리"].map((t) => (
+              {(["나", "상대", "우리"] as const).map((t) => (
                 <Btn
                   key={t}
                   text={t}
                   chosen={t === tab}
+                  color={role[t].color}
                   onPress={() => setTab(t)}
                 />
               ))}
             </View>
+            {tab === "우리" && (
+              <View style={s.row}>
+                {(["나", "상대", "우리"] as const).map((who) => (
+                  <Text
+                    key={who}
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "600",
+                      color: role[who].color,
+                    }}
+                  >
+                    ● {who} 일정
+                  </Text>
+                ))}
+              </View>
+            )}
             <View style={[s.row, { justifyContent: "space-between" }]}>
               <Btn text="‹" onPress={() => move(-1)} />
               <Text style={s.sub}>
@@ -371,7 +401,7 @@ function Calendar({ owner }: { owner: string }) {
                     alignItems: "center",
                     justifyContent: "center",
                     borderRadius: 8,
-                    backgroundColor: d === day ? c.accent : "transparent",
+                    backgroundColor: d === day ? role[tab].color : "transparent",
                   }}
                 >
                   <Text style={{ color: d === day ? "white" : c.ink }}>
@@ -380,7 +410,7 @@ function Calendar({ owner }: { owner: string }) {
                   <Text
                     style={{
                       fontSize: 8,
-                      color: d === day ? "white" : c.accent,
+                      color: d === day ? "white" : role.나.color,
                     }}
                   >
                     {tab !== "상대" && items.some((i) => visibleOn(i.body, d))

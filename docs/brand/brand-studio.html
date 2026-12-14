@@ -558,6 +558,100 @@
       gap: 4px;
     }
 
+    .app-tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .app-legend {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .role-presets {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .role-preset-btn {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .role-preset-btn.active {
+      border-color: var(--ui-accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 16%, transparent);
+    }
+
+    .role-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .role-dots span {
+      flex: 1;
+      height: 14px;
+      border-radius: 999px;
+    }
+
+    .role-editors {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .role-editor-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+    }
+
+    .role-editor-row input[type="color"] {
+      width: 28px;
+      height: 28px;
+      border: none;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .role-editor-row input[type="text"] {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      width: 78px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 6px;
+      color: var(--text);
+    }
+
+    .sync-check {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
     /* Code Export & Apply Box */
     .export-row {
       display: flex;
@@ -663,6 +757,17 @@
         <span>3. 세부 토큰 직접 편집 (<code style="font-size:12px;">ui.tsx</code>)</span>
       </div>
       <div class="token-list" id="tokenList"></div>
+
+      <div class="panel-title" style="margin-top: 6px;">
+        <span>4. 나 · 상대 · 우리 일정 컬러</span>
+      </div>
+      <p class="panel-sub">세 주체의 일정이 겹쳐 보일 때 한눈에 구분되도록 각각 다른 색상을 설정합니다.</p>
+      <label class="sync-check">
+        <input type="checkbox" id="syncMineWithAccent" checked />
+        <span>‘나’ 일정 컬러를 메인 브랜드(accent)와 자동 연동</span>
+      </label>
+      <div class="role-presets" id="rolePresetGrid"></div>
+      <div class="role-editors" id="roleEditors"></div>
     </section>
 
     <!-- Right Column: Icon Proposals & Previews -->
@@ -713,39 +818,19 @@
         <!-- Live App UI Preview -->
         <section class="panel">
           <div class="panel-title">
-            <span>실제 앱 화면 컬러 미리보기 (SCR-02)</span>
+            <span>실제 앱 화면 컬러 미리보기 (나·상대·우리)</span>
           </div>
           <div class="phone-preview" id="phonePreview">
             <div class="app-header">
               <span class="app-heading">데이위브</span>
               <span class="app-btn">계정</span>
             </div>
-            <div class="app-muted">내 캘린더 · 온라인 동기화 완료</div>
-            <div style="display:flex; gap:6px;">
-              <span class="app-btn chosen">나</span>
-              <span class="app-btn">상대</span>
-              <span class="app-btn">우리</span>
-            </div>
-            <div class="app-cal-grid">
-              <div class="app-cal-head">일</div><div class="app-cal-head">월</div><div class="app-cal-head">화</div>
-              <div class="app-cal-head">수</div><div class="app-cal-head">목</div><div class="app-cal-head">금</div><div class="app-cal-head">토</div>
-              <div class="app-cal-cell">1<span class="app-dot">●</span></div>
-              <div class="app-cal-cell">2</div>
-              <div class="app-cal-cell">3<span class="app-dot">●</span></div>
-              <div class="app-cal-cell active">4<span class="app-dot">●</span></div>
-              <div class="app-cal-cell">5<span class="app-dot">●</span></div>
-              <div class="app-cal-cell">6</div>
-              <div class="app-cal-cell">7<span class="app-dot">●</span></div>
-            </div>
-            <div class="app-card">
-              <strong style="font-size:13.5px;">N 야간 근무</strong>
-              <span class="app-muted">22:00 – 다음 날 07:00</span>
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <span class="app-btn chosen">+ 기록 추가</span>
-              <span class="app-btn">근무표 등록</span>
-              <span class="app-btn">코드 추가</span>
-            </div>
+            <div class="app-muted">내 캘린더 · 탭을 눌러 색상을 비교해 보세요</div>
+            <div style="display:flex; gap:6px;" id="previewTabs"></div>
+            <div class="app-legend" id="previewLegend"></div>
+            <div class="app-cal-grid" id="previewCalGrid"></div>
+            <div id="previewCards" style="display:flex; flex-direction:column; gap:8px;"></div>
+            <div id="previewActions" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
           </div>
         </section>
       </div>
@@ -1011,13 +1096,44 @@
       }
     ];
 
+    const ROLE_PRESETS = [
+      {
+        id: "violet-teal-rose",
+        name: "바이올렛 · 틸 · 로즈",
+        roles: { 나: "#5a4ac4", 상대: "#0f766e", 우리: "#c94a5a" }
+      },
+      {
+        id: "indigo-amber-coral",
+        name: "인디고 · 앰버 · 코랄",
+        roles: { 나: "#5a4ac4", 상대: "#b45309", 우리: "#dc4c64" }
+      },
+      {
+        id: "blue-emerald-plum",
+        name: "블루 · 에메랄드 · 플럼",
+        roles: { 나: "#2563eb", 상대: "#059669", 우리: "#9333ea" }
+      },
+      {
+        id: "pine-sky-terracotta",
+        name: "틸 · 스카이 · 테라코타",
+        roles: { 나: "#12615a", 상대: "#2563eb", 우리: "#c2593f" }
+      }
+    ];
+
     const state = {
-      presetId: "pine-teal",
-      iconId: "cal-weave",
+      presetId: "plum-indigo",
+      rolePresetId: "violet-teal-rose",
+      syncMineWithAccent: true,
+      previewTab: "우리",
+      iconId: "cal-overlap",
       inverted: false,
       darkWall: false,
       serverConnected: false,
-      colors: { ...PRESETS[0].colors }
+      colors: { ink: "#1e182f", muted: "#584f72", accent: "#5a4ac4", line: "#c0bdd0", paper: "#f9f9fb", pale: "#e4e3ed" },
+      roleColors: {
+        나: { color: "#5a4ac4", bg: "#e4e3ed" },
+        상대: { color: "#0f766e", bg: "#e6f4f2" },
+        우리: { color: "#c94a5a", bg: "#fbecef" }
+      }
     };
 
     // --- Color Math Helpers ---
@@ -1090,7 +1206,193 @@
 
     function buildUiSnippet() {
       const c = state.colors;
-      return `export const c = {\n  ink: "${c.ink}",\n  muted: "${c.muted}",\n  accent: "${c.accent}",\n  line: "${c.line}",\n  paper: "${c.paper}",\n  pale: "${c.pale}",\n};`;
+      const r = state.roleColors;
+      return [
+        "export const c = {",
+        `  ink: "${c.ink}",`,
+        `  muted: "${c.muted}",`,
+        `  accent: "${c.accent}",`,
+        `  line: "${c.line}",`,
+        `  paper: "${c.paper}",`,
+        `  pale: "${c.pale}",`,
+        "};",
+        "export const role = {",
+        `  나: { color: "${r.나.color}", bg: "${r.나.bg}" },`,
+        `  상대: { color: "${r.상대.color}", bg: "${r.상대.bg}" },`,
+        `  우리: { color: "${r.우리.color}", bg: "${r.우리.bg}" },`,
+        "} as const;",
+      ].join("\n");
+    }
+
+    function softTint(hex) {
+      return mixHex(hex, "#ffffff", 0.88);
+    }
+
+    function syncMineIfEnabled() {
+      if (!state.syncMineWithAccent) return;
+      state.roleColors.나 = { color: state.colors.accent, bg: state.colors.pale };
+    }
+
+    function renderRoleControls() {
+      const pGrid = document.getElementById("rolePresetGrid");
+      pGrid.innerHTML = "";
+      ROLE_PRESETS.forEach(p => {
+        const btn = document.createElement("button");
+        btn.className = "role-preset-btn" + (state.rolePresetId === p.id ? " active" : "");
+        btn.innerHTML = `
+          <span style="font-size:12px;font-weight:700;">${p.name}</span>
+          <div class="role-dots">
+            <span style="background:${p.roles.나}"></span>
+            <span style="background:${p.roles.상대}"></span>
+            <span style="background:${p.roles.우리}"></span>
+          </div>
+        `;
+        btn.onclick = () => {
+          state.rolePresetId = p.id;
+          state.roleColors = {
+            나: { color: state.syncMineWithAccent ? state.colors.accent : p.roles.나, bg: state.syncMineWithAccent ? state.colors.pale : softTint(p.roles.나) },
+            상대: { color: p.roles.상대, bg: softTint(p.roles.상대) },
+            우리: { color: p.roles.우리, bg: softTint(p.roles.우리) }
+          };
+          renderRoleControls();
+          renderLiveVisuals();
+        };
+        pGrid.appendChild(btn);
+      });
+
+      const list = document.getElementById("roleEditors");
+      list.innerHTML = "";
+      ["나", "상대", "우리"].forEach(who => {
+        const entry = state.roleColors[who];
+        const row = document.createElement("div");
+        row.className = "role-editor-row";
+        row.innerHTML = `
+          <span class="app-tag" style="background:${entry.bg};color:${entry.color};min-width:44px;text-align:center;">${who}</span>
+          <input type="color" value="${entry.color}" aria-label="${who} 일정 색상" />
+          <input type="text" value="${entry.color}" maxlength="7" aria-label="${who} 일정 HEX" />
+          <span style="font-size:11.5px;color:var(--text-muted);margin-left:auto;">${who === "나" ? "내 일정" : who === "상대" ? "상대 공개" : "공동 약속"}</span>
+        `;
+        const tagEl = row.querySelector(".app-tag");
+        const picker = row.querySelector('input[type="color"]');
+        const text = row.querySelector('input[type="text"]');
+        const update = (hex) => {
+          state.rolePresetId = "custom";
+          if (who === "나") {
+            state.syncMineWithAccent = false;
+            document.getElementById("syncMineWithAccent").checked = false;
+          }
+          const bg = softTint(hex);
+          state.roleColors[who] = { color: hex, bg };
+          tagEl.style.background = bg;
+          tagEl.style.color = hex;
+          picker.value = hex;
+          text.value = hex;
+          document
+            .querySelectorAll("#rolePresetGrid .role-preset-btn.active")
+            .forEach((el) => el.classList.remove("active"));
+          renderLiveVisuals();
+        };
+        picker.oninput = (e) => update(e.target.value.toLowerCase());
+        text.onchange = (e) => {
+          const val = e.target.value.trim().toLowerCase();
+          if (/^#[0-9a-f]{6}$/.test(val)) update(val);
+          else text.value = state.roleColors[who].color;
+        };
+        list.appendChild(row);
+      });
+    }
+
+    function renderPhonePreview() {
+      const r = state.roleColors;
+      const tab = state.previewTab;
+
+      const tabsEl = document.getElementById("previewTabs");
+      tabsEl.innerHTML = "";
+      ["나", "상대", "우리"].forEach(t => {
+        const btn = document.createElement("button");
+        btn.className = "app-btn";
+        btn.textContent = t;
+        btn.style.cursor = "pointer";
+        if (t === tab) {
+          btn.style.background = r[t].color;
+          btn.style.color = "#ffffff";
+        }
+        btn.onclick = () => {
+          state.previewTab = t;
+          renderPhonePreview();
+        };
+        tabsEl.appendChild(btn);
+      });
+
+      const legendEl = document.getElementById("previewLegend");
+      legendEl.innerHTML = ["나", "상대", "우리"]
+        .map(w => `<span style="color:${r[w].color}">● ${w} 일정</span>`)
+        .join("");
+
+      const gridEl = document.getElementById("previewCalGrid");
+      const heads = ["일", "월", "화", "수", "목", "금", "토"].map(d => `<div class="app-cal-head">${d}</div>`).join("");
+      const cells = [1, 2, 3, 4, 5, 6, 7].map(d => {
+        const active = d === 4;
+        const hasDot = tab !== "상대" && [1, 3, 4, 5, 7].includes(d);
+        return `<div class="app-cal-cell" style="${active ? `background:${r[tab].color};color:#fff;font-weight:700;` : ""}">
+          ${d}
+          ${hasDot ? `<span class="app-dot" style="color:${active ? "#fff" : r.나.color}">●</span>` : ""}
+        </div>`;
+      }).join("");
+      gridEl.innerHTML = heads + cells;
+
+      const cardsEl = document.getElementById("previewCards");
+      const parts = [];
+      if (tab !== "상대") {
+        parts.push(`
+          <div class="app-card" style="border-left:4px solid ${r.나.color};">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="app-tag" style="background:${r.나.bg};color:${r.나.color};">나</span>
+              <strong style="font-size:13px;">N 야간 근무</strong>
+            </div>
+            <span class="app-muted">22:00 – 다음 날 07:00</span>
+          </div>
+        `);
+      }
+      if (tab !== "나") {
+        parts.push(`
+          <div class="app-card" style="border-left:4px solid ${r.상대.color};background:${r.상대.bg};">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="app-tag" style="background:#fff;color:${r.상대.color};">상대</span>
+              <strong style="font-size:13px;">바쁨</strong>
+            </div>
+            <span class="app-muted">09:00 – 18:00</span>
+          </div>
+        `);
+      }
+      if (tab === "우리") {
+        parts.push(`
+          <div class="app-card" style="border-left:4px solid ${r.우리.color};background:${r.우리.bg};">
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span class="app-tag" style="background:#fff;color:${r.우리.color};">우리</span>
+              <strong style="font-size:13px;">저녁 식사 약속</strong>
+            </div>
+            <span class="app-muted">함께 등록한 공동 약속</span>
+          </div>
+        `);
+      }
+      cardsEl.innerHTML = parts.join("");
+
+      const actionsEl = document.getElementById("previewActions");
+      if (tab === "나") {
+        actionsEl.innerHTML = `
+          <span class="app-btn" style="background:${r.나.color};color:#fff;">+ 기록 추가</span>
+          <span class="app-btn">근무표 등록</span>
+          <span class="app-btn">코드 추가</span>
+        `;
+      } else if (tab === "우리") {
+        actionsEl.innerHTML = `
+          <span class="app-btn" style="background:${r.우리.color};color:#fff;">공동 약속 추가</span>
+          <span class="app-btn">연결 해제</span>
+        `;
+      } else {
+        actionsEl.innerHTML = `<span class="app-btn">연결 해제</span>`;
+      }
     }
 
     // --- Renderers ---
@@ -1127,6 +1429,7 @@
         btn.onclick = () => {
           state.presetId = p.id;
           state.colors = { ...p.colors };
+          syncMineIfEnabled();
           syncSlidersFromAccent();
           renderAll();
         };
@@ -1153,7 +1456,11 @@
           state.presetId = "custom";
           state.colors[key] = e.target.value;
           text.value = e.target.value;
-          if (key === "accent") syncSlidersFromAccent();
+          if (key === "accent" || key === "pale") {
+            syncMineIfEnabled();
+            if (key === "accent") syncSlidersFromAccent();
+            renderRoleControls();
+          }
           renderLiveVisuals();
           renderPalettes();
         };
@@ -1163,7 +1470,11 @@
             state.presetId = "custom";
             state.colors[key] = val.toLowerCase();
             picker.value = val.toLowerCase();
-            if (key === "accent") syncSlidersFromAccent();
+            if (key === "accent" || key === "pale") {
+              syncMineIfEnabled();
+              if (key === "accent") syncSlidersFromAccent();
+              renderRoleControls();
+            }
             renderLiveVisuals();
             renderPalettes();
           } else {
@@ -1210,13 +1521,15 @@
       document.getElementById("previewSm").innerHTML = activeSvg;
       document.getElementById("lockupIcon").innerHTML = activeSvg;
 
-      // Update code box
+      // Update live phone preview & code box
+      renderPhonePreview();
       document.getElementById("codeBox").textContent = buildUiSnippet();
     }
 
     function renderAll() {
       renderPalettes();
       renderTokens();
+      renderRoleControls();
       renderLiveVisuals();
     }
 
@@ -1266,9 +1579,14 @@
           state.colors = { ...state.colors, ...data.colors };
           const matched = PRESETS.find(p => p.colors.accent.toLowerCase() === state.colors.accent.toLowerCase());
           state.presetId = matched ? matched.id : "custom";
-          syncSlidersFromAccent();
-          renderAll();
         }
+        if (data.roleColors && data.roleColors.나 && data.roleColors.상대 && data.roleColors.우리) {
+          state.roleColors = data.roleColors;
+          state.syncMineWithAccent = data.roleColors.나.color.toLowerCase() === state.colors.accent.toLowerCase();
+          document.getElementById("syncMineWithAccent").checked = state.syncMineWithAccent;
+        }
+        syncSlidersFromAccent();
+        renderAll();
       } catch (_) {}
     }
 
@@ -1280,12 +1598,13 @@
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               colors: state.colors,
+              roleColors: state.roleColors,
               iconId: state.iconId,
               inverted: state.inverted
             })
           });
           if (!res.ok) throw new Error(await res.text());
-          showToast("mobile/src/ui.tsx와 brand-theme.json에 브랜드 컬러를 반영했습니다!");
+          showToast("mobile/src/ui.tsx와 brand-theme.json에 브랜드·일정 컬러를 반영했습니다!");
           return;
         } catch (e) {
           showToast("반영 실패: " + e.message);
@@ -1293,7 +1612,7 @@
         }
       }
       // Static file fallback: download brand-theme.json + copy ui.tsx snippet
-      const payload = JSON.stringify({ colors: state.colors, iconId: state.iconId, inverted: state.inverted }, null, 2);
+      const payload = JSON.stringify({ colors: state.colors, roleColors: state.roleColors, iconId: state.iconId, inverted: state.inverted }, null, 2);
       const blob = new Blob([payload], { type: "application/json" });
       downloadFile("brand-theme.json", URL.createObjectURL(blob));
       try { await navigator.clipboard.writeText(buildUiSnippet()); } catch (_) {}
@@ -1329,11 +1648,20 @@
       const l = Number(document.getElementById("lightBar").value);
       state.presetId = "custom";
       state.colors = derivePaletteFromHsl(h, s, l);
+      syncMineIfEnabled();
       syncSlidersFromAccent();
       renderTokens();
       renderPalettes();
+      renderRoleControls();
       renderLiveVisuals();
     }
+
+    document.getElementById("syncMineWithAccent").addEventListener("change", (e) => {
+      state.syncMineWithAccent = e.target.checked;
+      syncMineIfEnabled();
+      renderRoleControls();
+      renderLiveVisuals();
+    });
 
     document.getElementById("hueBar").addEventListener("input", onSliderInput);
     document.getElementById("satBar").addEventListener("input", onSliderInput);

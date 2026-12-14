@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { View, Text, Alert } from "react-native";
 import { backend } from "./backend";
-import { Btn, Field, s, message } from "./ui";
+import { Btn, Field, Tag, role, s, message } from "./ui";
 import { visibleOn, type Entry } from "./domain";
 type Appointment = { id: string; day: string; title: string };
 export function Pair({
@@ -84,7 +84,14 @@ export function Pair({
   if (!online) return <Text>공유 일정을 보려면 인터넷에 연결해 주세요.</Text>;
   return (
     <View style={s.card}>
-      <Text style={s.sub}>{tab === "우리" ? "우리의 약속" : "상대 일정"}</Text>
+      <Text
+        style={[
+          s.sub,
+          { color: tab === "우리" ? role.우리.color : role.상대.color },
+        ]}
+      >
+        {tab === "우리" ? "우리의 약속" : "상대 일정"}
+      </Text>
       {!!error && <Text>{error}</Text>}
       {!peer ? (
         <>
@@ -111,30 +118,59 @@ export function Pair({
           {shared
             .filter((i) => visibleOn({ ...i.body, kind: "event" }, date))
             .map((i) => (
-              <Text key={i.id}>
-                {i.body.start || "종일"} {i.body.title}
-              </Text>
+              <View
+                key={i.id}
+                style={[
+                  s.card,
+                  {
+                    borderLeftWidth: 4,
+                    borderLeftColor: role.상대.color,
+                    backgroundColor: role.상대.bg,
+                  },
+                ]}
+              >
+                <View style={s.row}>
+                  <Tag who="상대" />
+                  <Text style={s.sub}>{i.body.title}</Text>
+                </View>
+                <Text style={s.muted}>{i.body.start || "종일"}</Text>
+              </View>
             ))}
           {tab === "우리" && (
             <>
               {events.map((i) => (
-                <View key={i.id} style={s.row}>
-                  <Text>{i.title}</Text>
-                  <Btn
-                    text="수정"
-                    onPress={() => {
-                      setEditing(i.id);
-                      setName(i.title);
-                    }}
-                  />
-                  <Btn
-                    text="삭제"
-                    onPress={() =>
-                      act(() =>
-                        backend!.from("appointments").delete().eq("id", i.id),
-                      )
-                    }
-                  />
+                <View
+                  key={i.id}
+                  style={[
+                    s.card,
+                    {
+                      borderLeftWidth: 4,
+                      borderLeftColor: role.우리.color,
+                      backgroundColor: role.우리.bg,
+                    },
+                  ]}
+                >
+                  <View style={s.row}>
+                    <Tag who="우리" />
+                    <Text style={s.sub}>{i.title}</Text>
+                  </View>
+                  <View style={s.row}>
+                    <Btn
+                      text="수정"
+                      onPress={() => {
+                        setEditing(i.id);
+                        setName(i.title);
+                      }}
+                    />
+                    <Btn
+                      text="삭제"
+                      onPress={() =>
+                        act(() =>
+                          backend!.from("appointments").delete().eq("id", i.id),
+                        )
+                      }
+                    />
+                  </View>
                 </View>
               ))}
               <Field
@@ -144,6 +180,8 @@ export function Pair({
               />
               <Btn
                 text={editing ? "약속 수정 저장" : "공동 약속 추가"}
+                chosen
+                color={role.우리.color}
                 disabled={!name.trim()}
                 onPress={() =>
                   act(

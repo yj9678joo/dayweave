@@ -1,13 +1,27 @@
 {
   "colors": {
-    "ink": "#1e182f",
-    "muted": "#584f72",
-    "accent": "#5a4ac4",
-    "line": "#c0bdd0",
-    "paper": "#f9f9fb",
-    "pale": "#e4e3ed"
+    "ink": "#1b1b2d",
+    "muted": "#52536f",
+    "accent": "#5663b8",
+    "line": "#bfc1cf",
+    "paper": "#f9fafb",
+    "pale": "#e4e5ec"
+  },
+  "roleColors": {
+    "나": {
+      "color": "#77c0f8",
+      "bg": "#eff7fe"
+    },
+    "상대": {
+      "color": "#eeae3f",
+      "bg": "#fdf5e8"
+    },
+    "우리": {
+      "color": "#4aa23f",
+      "bg": "#e9f4e8"
+    }
   },
   "iconId": "cal-overlap",
   "inverted": false,
-  "updatedAt": "2026-12-14T05:34:13.950Z"
+  "updatedAt": "2026-12-14T07:00:23.295Z"
 }

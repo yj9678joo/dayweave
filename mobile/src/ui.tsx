@@ -7,13 +7,19 @@ import {
   type TextInputProps,
 } from "react-native";
 export const c = {
-  ink: "#1e182f",
-  muted: "#584f72",
-  accent: "#5a4ac4",
-  line: "#c0bdd0",
-  paper: "#f9f9fb",
-  pale: "#e4e3ed",
+  ink: "#1b1b2d",
+  muted: "#52536f",
+  accent: "#5663b8",
+  line: "#bfc1cf",
+  paper: "#f9fafb",
+  pale: "#e4e5ec",
 };
+export const role = {
+  나: { color: "#77c0f8", bg: "#eff7fe" },
+  상대: { color: "#eeae3f", bg: "#fdf5e8" },
+  우리: { color: "#4aa23f", bg: "#e9f4e8" },
+} as const;
+export type RoleKey = keyof typeof role;
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: c.paper },
   content: {
@@ -40,11 +46,13 @@ export function Btn({
   onPress,
   chosen = false,
   disabled = false,
+  color = c.accent,
 }: {
   text: string;
   onPress: () => void;
   chosen?: boolean;
   disabled?: boolean;
+  color?: string;
 }) {
   return (
     <Pressable
@@ -56,7 +64,7 @@ export function Btn({
         paddingVertical: 10,
         paddingHorizontal: 12,
         borderRadius: 10,
-        backgroundColor: chosen ? c.accent : c.pale,
+        backgroundColor: chosen ? color : c.pale,
         opacity: disabled ? 0.45 : 1,
       }}
     >
@@ -64,6 +72,23 @@ export function Btn({
         {text}
       </Text>
     </Pressable>
+  );
+}
+export function Tag({ who }: { who: RoleKey }) {
+  return (
+    <View
+      style={{
+        alignSelf: "flex-start",
+        paddingVertical: 2,
+        paddingHorizontal: 8,
+        borderRadius: 999,
+        backgroundColor: role[who].bg,
+      }}
+    >
+      <Text style={{ fontSize: 12, fontWeight: "700", color: role[who].color }}>
+        {who}
+      </Text>
+    </View>
   );
 }
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
