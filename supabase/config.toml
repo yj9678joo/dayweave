@@ -1,0 +1,18 @@
+project_id = "dayweave"
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "graphql_public"]
+[db]
+port = 54322
+major_version = 15
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+[auth]
+enabled = true
+site_url = "dayweave://login"
+[functions.recognize-roster]
+verify_jwt = false
+[functions.delete-account]
+verify_jwt = false

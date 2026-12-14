@@ -1,0 +1,33 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Environment and signing credentials
+.env
+.env.*
+.env*.local
+!.env.example
+credentials.json
+*.pem
+*.key
+*.p8
+*.p12
+*.mobileprovision
+
+# Local Supabase state, SQLite files and database backups
+/supabase/.temp/
+/supabase/.branches/
+/backups/
+*.db
+*.db-wal
+*.db-shm
+*.dump
+*.backup
+
+# Local tooling and OS files
+**/.claude/settings.local.json
+.DS_Store
+Thumbs.db

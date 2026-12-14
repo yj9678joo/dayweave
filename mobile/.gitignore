@@ -1,0 +1,17 @@
+# Expo
+.expo/
+web-build/
+expo-env.d.ts
+*.ipa
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+
+# Metro
+.metro-health-check*
+
+# generated native folders
+/ios
+/android
