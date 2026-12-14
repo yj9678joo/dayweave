@@ -7,12 +7,12 @@ import {
   type TextInputProps,
 } from "react-native";
 export const c = {
-  ink: "#162e33",
-  muted: "#496770",
-  accent: "#12615a",
-  line: "#bacfc9",
-  paper: "#fafbf6",
-  pale: "#e4efdf",
+  ink: "#1e182f",
+  muted: "#584f72",
+  accent: "#5a4ac4",
+  line: "#c0bdd0",
+  paper: "#f9f9fb",
+  pale: "#e4e3ed",
 };
 export const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: c.paper },

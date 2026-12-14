@@ -1,0 +1,13 @@
+{
+  "colors": {
+    "ink": "#1e182f",
+    "muted": "#584f72",
+    "accent": "#5a4ac4",
+    "line": "#c0bdd0",
+    "paper": "#f9f9fb",
+    "pale": "#e4e3ed"
+  },
+  "iconId": "cal-overlap",
+  "inverted": false,
+  "updatedAt": "2026-12-14T05:34:13.950Z"
+}
