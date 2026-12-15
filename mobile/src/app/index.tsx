@@ -45,7 +45,6 @@ import {
   formatKoreanLunar,
   loadSavedFilters,
   persistFilters,
-  summarizeFilters,
   type FilterKey,
   type FilterState,
 } from "../lunar";
@@ -171,25 +170,18 @@ type UnifiedDayItem =
       appointment: Appointment;
     };
 
-type FabAction =
-  | "journal"
-  | "roster"
-  | "code"
-  | "countdown"
-  | "todo"
-  | "event";
+type FabAction = "event" | "journal" | "todo" | "countdown" | "code";
 
-// Six floating menu rows ordered top-to-bottom so "일정" sits at the bottom closest to the right thumb.
+// Five quick-add menu rows top-to-bottom exactly: 일정, 하루 기록, 투두, 디데이, 근무코드 추가
 const FAB_MENU_ITEMS: readonly {
   label: string;
   action: FabAction;
 }[] = [
-  { label: "하루 기록", action: "journal" },
-  { label: "근무표 첨부", action: "roster" },
-  { label: "근무코드 추가", action: "code" },
-  { label: "디데이", action: "countdown" },
-  { label: "투두", action: "todo" },
   { label: "일정", action: "event" },
+  { label: "하루 기록", action: "journal" },
+  { label: "투두", action: "todo" },
+  { label: "디데이", action: "countdown" },
+  { label: "근무코드 추가", action: "code" },
 ];
 
 function MenuLineIcon({ action }: { action: FabAction }) {
@@ -322,48 +314,6 @@ function MenuLineIcon({ action }: { action: FabAction }) {
       </View>
     );
   }
-  if (action === "roster") {
-    // 18x18 table grid outline (2x2 dividers)
-    return (
-      <View
-        style={{
-          width: 18,
-          height: 18,
-          borderRadius: 3.5,
-          borderWidth: 1.6,
-          borderColor: stroke,
-        }}
-      >
-        <View
-          style={{
-            flex: 1,
-            flexDirection: "row",
-            borderBottomWidth: 1.4,
-            borderBottomColor: stroke,
-          }}
-        >
-          <View
-            style={{
-              flex: 1,
-              borderRightWidth: 1.4,
-              borderRightColor: stroke,
-            }}
-          />
-          <View style={{ flex: 1 }} />
-        </View>
-        <View style={{ flex: 1, flexDirection: "row" }}>
-          <View
-            style={{
-              flex: 1,
-              borderRightWidth: 1.4,
-              borderRightColor: stroke,
-            }}
-          />
-          <View style={{ flex: 1 }} />
-        </View>
-      </View>
-    );
-  }
   // journal: 18x18 ruled note card outline
   return (
     <View
@@ -474,6 +424,13 @@ function DayEntryActions({
       />
     </View>
   );
+}
+
+function formatSheetSolarDate(ymdStr: string) {
+  const names = ["일", "월", "화", "수", "목", "금", "토"];
+  const dt = new Date(ymdStr + "T12:00:00");
+  if (Number.isNaN(dt.getTime())) return ymdStr;
+  return `${dt.getMonth() + 1}. ${dt.getDate()}. ${names[dt.getDay()]}`;
 }
 
 function formatDisplayTitle(entry: Entry, today: string) {
@@ -1297,10 +1254,9 @@ function Calendar({ owner }: { owner: string }) {
     } else {
       setEdit({ body: fresh(day, kind) });
     }
-    scroll.current?.scrollTo({ y: 0, animated: true });
   }
 
-  function openRosterFromFab() {
+  function openRosterMenu() {
     setFabOpen(false);
     setDrawerOpen(false);
     setPanelOpen(false);
@@ -1308,7 +1264,6 @@ function Calendar({ owner }: { owner: string }) {
     setPairSheetOpen(false);
     setEdit(null);
     setRoster(true);
-    scroll.current?.scrollTo({ y: 0, animated: true });
   }
 
   const statusLine =
@@ -1320,15 +1275,22 @@ function Calendar({ owner }: { owner: string }) {
 
   const fabBottom = Math.max(insets.bottom, 14) + 6;
   const isMainCalendar = !edit && !roster;
-  const showTodayPill = month !== today.slice(0, 7) || day !== today;
+  const anyOverlayOpen =
+    panelOpen ||
+    fabOpen ||
+    drawerOpen ||
+    pickerOpen ||
+    settings ||
+    pairSheetOpen ||
+    codesOpen;
   const lunarText = useMemo(() => formatKoreanLunar(day), [day]);
 
   return (
     <Page>
-      {/* 1. 상단 미니멀 헤더 (로고 없음, 좌측 햄버거 필터, 정중앙 YYYY.MM + 필터 요약, 우측 톱니바퀴 계정) */}
+      {/* 1. 상단 미니멀 헤더 (로고 없음, 좌측 햄버거 필터, 정중앙 YYYY.MM 단일 표기, 우측 톱니바퀴 계정) */}
       <View
         style={{
-          height: 52,
+          height: 50,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
@@ -1339,10 +1301,10 @@ function Calendar({ owner }: { owner: string }) {
           zIndex: 25,
         }}
       >
-        {/* 좌측 영역 (고정폭 84: 진정한 중앙 정렬 보장) */}
+        {/* 좌측 영역 (고정폭 44: 정중앙 대칭 보장) */}
         <View
           style={{
-            width: 84,
+            width: 44,
             flexDirection: "row",
             alignItems: "center",
           }}
@@ -1370,7 +1332,7 @@ function Calendar({ owner }: { owner: string }) {
           </Pressable>
         </View>
 
-        {/* 정중앙 YYYY.MM + 필터 요약 (탭 시 연도/월 스크롤 휠 모달) */}
+        {/* 정중앙 YYYY.MM (하단 필터 요약 제거) */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${activeYearNum}년 ${activeMonthNum}월, 연월 선택 열기`}
@@ -1381,74 +1343,37 @@ function Calendar({ owner }: { owner: string }) {
           }}
           style={({ pressed }) => ({
             flex: 1,
+            flexDirection: "row",
             alignItems: "center",
             justifyContent: "center",
+            gap: 4,
             opacity: pressed ? 0.72 : 1,
           })}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text
-              style={{
-                fontSize: 18,
-                lineHeight: 22,
-                fontWeight: "700",
-                letterSpacing: -0.3,
-                color: c.ink,
-                fontVariant: ["tabular-nums"],
-              }}
-            >
-              {day.slice(0, 4)}.{day.slice(5, 7)}
-            </Text>
-            <Text style={{ fontSize: 11, color: c.muted }}>▾</Text>
-          </View>
           <Text
-            numberOfLines={1}
             style={{
-              fontSize: 11,
-              lineHeight: 14,
-              fontWeight: "600",
-              color: c.muted,
+              fontSize: 19,
+              lineHeight: 24,
+              fontWeight: "700",
+              letterSpacing: -0.3,
+              color: c.ink,
+              fontVariant: ["tabular-nums"],
             }}
           >
-            {summarizeFilters(filters)}
+            {day.slice(0, 4)}.{day.slice(5, 7)}
           </Text>
+          <Text style={{ fontSize: 11, color: c.muted }}>▾</Text>
         </Pressable>
 
-        {/* 우측 영역 (고정폭 84: 맥락적 오늘 버튼 + 우측 톱니바퀴 계정) */}
+        {/* 우측 영역 (고정폭 44: 우측 톱니바퀴 계정) */}
         <View
           style={{
-            width: 84,
+            width: 44,
             flexDirection: "row",
             alignItems: "center",
             justifyContent: "flex-end",
-            gap: 4,
           }}
         >
-          {isMainCalendar && showTodayPill && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="오늘로 이동"
-              onPress={jumpToToday}
-              style={({ pressed }) => ({
-                paddingHorizontal: 8,
-                paddingVertical: 4,
-                borderRadius: 999,
-                backgroundColor: pressed ? c.accentSoft : c.paper,
-                borderWidth: 1,
-                borderColor: c.border,
-              })}
-            >
-              <Text
-                style={{
-                  fontSize: 11,
-                  fontWeight: "700",
-                  color: c.accent,
-                }}
-              >
-                오늘
-              </Text>
-            </Pressable>
-          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="계정"
@@ -2000,8 +1925,48 @@ function Calendar({ owner }: { owner: string }) {
 
             <View style={s.divider} />
 
-            {/* 기존 보조 경로 보존: 이전/다음 월 버튼 접근성, 공유 연결·공동 약속, 근무 코드 사전 */}
+            {/* 햄버거 메뉴 내 근무표 첨부(현재 표시 중인 월 기준), 공유 연결·공동 약속, 근무 코드 사전, 월 이동 */}
             <View style={{ gap: 6 }}>
+              <Btn
+                compact
+                chosen
+                text={`근무표 첨부 (${activeMonthNum}월)`}
+                accessibilityLabel="근무표 첨부"
+                onPress={openRosterMenu}
+              />
+
+              <Btn
+                compact
+                tone="outline"
+                text={`근무 코드 사전 (${codeItems.length})`}
+                onPress={() => {
+                  setDrawerOpen(false);
+                  setPanelOpen(false);
+                  setCodesOpen(true);
+                }}
+              />
+
+              <Btn
+                compact
+                tone="outline"
+                text={
+                  pairMonth.peer
+                    ? "1:1 공유 및 공동 약속 관리"
+                    : "상대방 초대 · 연결 설정"
+                }
+                onPress={() => {
+                  setDrawerOpen(false);
+                  setPanelOpen(false);
+                  setPairSheetOpen(true);
+                }}
+              />
+
+              {sharedFilterEnabled && !!pairMonth.error && (
+                <Text style={s.errorText} numberOfLines={2}>
+                  {pairMonth.error}
+                </Text>
+              )}
+
               <View style={{ flexDirection: "row", gap: 6 }}>
                 <Btn
                   full
@@ -2020,32 +1985,6 @@ function Calendar({ owner }: { owner: string }) {
                   onPress={() => moveMonth(1)}
                 />
               </View>
-
-              <Btn
-                compact
-                tone="outline"
-                text={
-                  pairMonth.peer
-                    ? "1:1 공유 및 공동 약속 관리"
-                    : "상대방 초대 · 연결 설정"
-                }
-                onPress={() => {
-                  setDrawerOpen(false);
-                  setPanelOpen(false);
-                  setPairSheetOpen(true);
-                }}
-              />
-
-              <Btn
-                compact
-                tone="outline"
-                text={`근무 코드 사전 (${codeItems.length})`}
-                onPress={() => {
-                  setDrawerOpen(false);
-                  setPanelOpen(false);
-                  setCodesOpen(true);
-                }}
-              />
             </View>
           </View>
         </View>
@@ -2074,7 +2013,7 @@ function Calendar({ owner }: { owner: string }) {
         }}
       />
 
-      {/* 3. 날짜 선택 시 ~50% 하단 일간 패널 (위쪽 달력은 계속 터치 가능, 드래그 확장/닫기 지원) */}
+      {/* 3. 날짜 선택 시 ~50% 클린 하단 시트 (바깥 영역 탭 시 닫힘만 수행·밑 날짜 클릭 차단) */}
       <DayPanel
         open={isMainCalendar && panelOpen}
         expanded={panelExpanded}
@@ -2088,52 +2027,52 @@ function Calendar({ owner }: { owner: string }) {
           setExpandedRowUid(null);
         }}
         headerLeft={
-          <View style={{ gap: 2 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={s.title}>{formatKoreanDay(day)}</Text>
-              {day === today && (
-                <View
-                  style={{
-                    paddingHorizontal: 7,
-                    paddingVertical: 2,
-                    borderRadius: 999,
-                    backgroundColor: c.ink,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      fontWeight: "700",
-                      color: "#ffffff",
-                    }}
-                  >
-                    오늘
-                  </Text>
-                </View>
-              )}
-            </View>
-            <Text style={[s.caption, { fontVariant: ["tabular-nums"] }]}>
-              {lunarText ? `${day} · ${lunarText}` : day}
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "baseline",
+              gap: 10,
+              flexWrap: "wrap",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 17,
+                lineHeight: 22,
+                fontWeight: "700",
+                letterSpacing: -0.2,
+                color: c.ink,
+                fontVariant: ["tabular-nums"],
+              }}
+            >
+              {formatSheetSolarDate(day)}
             </Text>
+            {!!lunarText && (
+              <Text
+                style={{
+                  fontSize: 12,
+                  lineHeight: 16,
+                  fontWeight: "500",
+                  color: c.subtle,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {lunarText}
+              </Text>
+            )}
+            {day === today && (
+              <Text
+                style={{
+                  fontSize: 12,
+                  lineHeight: 16,
+                  fontWeight: "700",
+                  color: c.accent,
+                }}
+              >
+                오늘
+              </Text>
+            )}
           </View>
-        }
-        headerRight={
-          (filters.너 || filters.우리) && (
-            <Btn
-              compact
-              tone="outline"
-              text={
-                !backend || owner === "local"
-                  ? "공유 안내"
-                  : !pairMonth.peer
-                    ? "초대·연결"
-                    : filters.우리
-                      ? "+ 공동 약속"
-                      : "연결 관리"
-              }
-              onPress={() => setPairSheetOpen(true)}
-            />
-          )
         }
       >
         <ScrollView
@@ -2141,63 +2080,16 @@ function Calendar({ owner }: { owner: string }) {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
             paddingHorizontal: 14,
-            paddingTop: 10,
-            paddingBottom: 88, // FAB와 겹치지 않도록 충분한 하단 여백 확보
-            gap: 8,
+            paddingTop: 6,
+            paddingBottom: 88,
           }}
         >
-          {/* 공유 데이터 로딩 / 오류 / 미연결 안내 */}
-          {sharedFilterEnabled && pairMonth.loading && (
-            <View style={s.noticeBox}>
-              <Text style={s.caption}>공유 일정을 불러오는 중…</Text>
+          {sharedFilterEnabled && pairMonth.loading && unifiedDayList.length === 0 ? (
+            <View style={{ paddingVertical: 22, paddingHorizontal: 4 }}>
+              <Text style={s.muted}>일정을 불러오는 중…</Text>
             </View>
-          )}
-
-          {sharedFilterEnabled && !!pairMonth.error && (
-            <View style={s.errorBox}>
-              <Text style={s.errorText}>{pairMonth.error}</Text>
-            </View>
-          )}
-
-          {sharedFilterEnabled &&
-            !pairMonth.loading &&
-            !pairMonth.error &&
-            (!backend || owner === "local" || !online || !pairMonth.peer) && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="공유 연결 안내 열기"
-                onPress={() => setPairSheetOpen(true)}
-                style={{
-                  paddingVertical: 9,
-                  paddingHorizontal: 12,
-                  borderRadius: 10,
-                  backgroundColor: c.paper,
-                  borderWidth: 1,
-                  borderColor: c.border,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                }}
-              >
-                <Text style={[s.caption, { flex: 1 }]}>
-                  {!backend || owner === "local"
-                    ? "로컬 모드에서는 내 일정만 표시돼요."
-                    : !online
-                      ? "오프라인 상태예요. 연결 시 너·우리 일정을 불러와요."
-                      : "아직 연결된 상대가 없어요. 초대 코드로 1:1 연결해 보세요."}
-                </Text>
-                <Text
-                  style={{ fontSize: 12, fontWeight: "700", color: c.accent }}
-                >
-                  설정 ›
-                </Text>
-              </Pressable>
-            )}
-
-          {/* 종일 먼저 → 시간순 일간 목록 (좌측 시작/종료, 우측 제목·선택 장소·소유자 배지, 역할 배경 틴트) */}
-          {unifiedDayList.length > 0 ? (
-            unifiedDayList.map((row) => {
+          ) : unifiedDayList.length > 0 ? (
+            unifiedDayList.map((row, idx) => {
               const sw = OWNER_SWATCH[row.ownerRole];
               const isExpanded = expandedRowUid === row.uid;
 
@@ -2205,13 +2097,12 @@ function Calendar({ owner }: { owner: string }) {
                 <View
                   key={row.uid}
                   style={{
-                    borderRadius: 12,
+                    borderRadius: 9,
                     backgroundColor: sw.bg,
-                    borderLeftWidth: 3.5,
-                    borderLeftColor: sw.color,
-                    paddingVertical: 10,
-                    paddingHorizontal: 12,
-                    gap: 8,
+                    paddingVertical: 8,
+                    paddingHorizontal: 10,
+                    marginBottom: idx < unifiedDayList.length - 1 ? 5 : 0,
+                    gap: 6,
                   }}
                 >
                   <Pressable
@@ -2230,17 +2121,13 @@ function Calendar({ owner }: { owner: string }) {
                       gap: 10,
                     }}
                   >
-                    {/* 좌측 시작 / 종료 시각 열 */}
-                    <View
-                      style={{
-                        width: 66,
-                        gap: 1,
-                      }}
-                    >
+                    {/* 좌측 시작 / 종료 시각 또는 종일 */}
+                    <View style={{ width: 58, gap: 1 }}>
                       <Text
                         style={{
-                          fontSize: 13,
-                          fontWeight: "700",
+                          fontSize: 12.5,
+                          lineHeight: 16,
+                          fontWeight: "600",
                           color: row.allDay ? sw.text : c.ink,
                           fontVariant: ["tabular-nums"],
                         }}
@@ -2251,7 +2138,8 @@ function Calendar({ owner }: { owner: string }) {
                         <Text
                           style={{
                             fontSize: 11,
-                            color: c.muted,
+                            lineHeight: 14,
+                            color: c.subtle,
                             fontVariant: ["tabular-nums"],
                           }}
                         >
@@ -2260,40 +2148,42 @@ function Calendar({ owner }: { owner: string }) {
                       )}
                     </View>
 
-                    {/* 우측 제목 · 장소(선택) · 주체 이름(나/너/우리) */}
-                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                      <View
+                    {/* 얇은 역할 컬러 리딩 마크 */}
+                    <View
+                      style={{
+                        width: 2.5,
+                        alignSelf: "stretch",
+                        minHeight: 18,
+                        borderRadius: 1.5,
+                        backgroundColor: sw.color,
+                      }}
+                    />
+
+                    {/* 우측 제목 · 선택 장소 */}
+                    <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                      <Text
+                        numberOfLines={isExpanded ? undefined : 1}
                         style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: 8,
+                          fontSize: 14.5,
+                          lineHeight: 19,
+                          fontWeight: "600",
+                          color: row.done ? c.muted : c.ink,
+                          textDecorationLine: row.done
+                            ? "line-through"
+                            : "none",
                         }}
                       >
-                        <Text
-                          numberOfLines={isExpanded ? undefined : 1}
-                          style={{
-                            flex: 1,
-                            fontSize: 15,
-                            fontWeight: "700",
-                            color: row.done ? c.muted : c.ink,
-                            textDecorationLine: row.done
-                              ? "line-through"
-                              : "none",
-                          }}
-                        >
-                          {row.done ? "✓ " : ""}
-                          {row.title}
-                        </Text>
-                        <Tag who={row.ownerRole} />
-                      </View>
+                        {row.done ? "✓ " : ""}
+                        {row.title}
+                      </Text>
 
-                      {(!!row.location || isExpanded) && (
+                      {(!!row.location || (isExpanded && !!row.meta)) && (
                         <Text
                           numberOfLines={isExpanded ? undefined : 1}
                           style={{
                             fontSize: 12,
-                            color: c.muted,
+                            lineHeight: 16,
+                            color: c.subtle,
                           }}
                         >
                           {[row.location, isExpanded ? row.meta : ""]
@@ -2302,9 +2192,21 @@ function Calendar({ owner }: { owner: string }) {
                         </Text>
                       )}
                     </View>
+
+                    {/* 우측 정렬 간결한 나 / 너 / 우리 텍스트 라벨 */}
+                    <Text
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: "700",
+                        color: sw.text,
+                        textAlign: "right",
+                        minWidth: 24,
+                      }}
+                    >
+                      {row.ownerRole}
+                    </Text>
                   </Pressable>
 
-                  {/* 행 탭 시 형제(sibling) 영역으로 상세 액션 노출 (버튼 중첩 방지) */}
                   {isExpanded && row.ownerRole === "나" && (
                     <DayEntryActions
                       item={row.raw}
@@ -2339,24 +2241,64 @@ function Calendar({ owner }: { owner: string }) {
               );
             })
           ) : (
-            <View
-              style={{
-                paddingVertical: 26,
-                paddingHorizontal: 14,
-                alignItems: "center",
-                gap: 4,
-              }}
-            >
-              <Text style={[s.body, { fontWeight: "600", color: c.muted }]}>
-                선택한 날에 표시할 일정이 없어요.
-              </Text>
-              <Text style={s.caption}>
-                우측 하단 + 버튼으로 {formatKoreanDay(day)} 기록을 추가해 보세요.
-              </Text>
+            <View style={{ paddingVertical: 24, paddingHorizontal: 4 }}>
+              <Text style={s.muted}>등록된 일정이 없어요.</Text>
             </View>
           )}
         </ScrollView>
       </DayPanel>
+
+      {/* 기본 달력 하단 중앙 고정 '오늘' 버튼 (항상 노출, 시트나 오버레이 열림 시 숨김, 탭 시 시트 열지 않고 오늘로 복귀) */}
+      {isMainCalendar && !anyOverlayOpen && (
+        <View
+          pointerEvents="box-none"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: fabBottom + 8,
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 18,
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="오늘"
+            onPress={jumpToToday}
+            style={({ pressed }) =>
+              ({
+                paddingHorizontal: 16,
+                paddingVertical: 8,
+                borderRadius: 999,
+                backgroundColor: pressed ? c.pale : c.surface,
+                borderWidth: 1,
+                borderColor: c.border,
+                ...(Platform.OS === "web"
+                  ? { boxShadow: "0 4px 14px rgba(27, 27, 45, 0.10)" }
+                  : {
+                      shadowColor: "#1b1b2d",
+                      shadowOffset: { width: 0, height: 3 },
+                      shadowOpacity: 0.1,
+                      shadowRadius: 8,
+                      elevation: 5,
+                    }),
+              }) as unknown as object
+            }
+          >
+            <Text
+              style={{
+                fontSize: 13,
+                lineHeight: 16,
+                fontWeight: "700",
+                color: c.ink,
+              }}
+            >
+              오늘
+            </Text>
+          </Pressable>
+        </View>
+      )}
 
       {/* 4. 우측 하단 고정 + 버튼(메인 달력과 일간 패널 위 동일한 좌표 정렬) 및 6개 흰색 플로팅 메뉴 */}
       {isMainCalendar && (
@@ -2412,13 +2354,7 @@ function Calendar({ owner }: { owner: string }) {
                     key={menu.label}
                     accessibilityRole="button"
                     accessibilityLabel={menu.label}
-                    onPress={() => {
-                      if (menu.action === "roster") {
-                        openRosterFromFab();
-                      } else {
-                        openEditorForKind(menu.action);
-                      }
-                    }}
+                    onPress={() => openEditorForKind(menu.action)}
                     style={({ pressed }) => ({
                       flexDirection: "row",
                       alignItems: "center",
