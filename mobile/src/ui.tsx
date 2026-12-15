@@ -1,6 +1,9 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   Alert,
+  Animated,
+  Easing,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   Text,
@@ -13,7 +16,10 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 export const c = {
   ink: "#1b1b2d",
@@ -70,9 +76,6 @@ export function WebAppFrame({ children }: { children: ReactNode }) {
   const availH = Math.max(240, height - verticalPad);
   const availW = Math.max(MIN_FRAME_WIDTH, width - horizontalPad);
 
-  // Fit 390:844 inside available desktop space, clamped to [320, 390] width.
-  // When viewport height is short so availH * (390/844) < 320, clamp width to 320
-  // and keep exact 390:844 frame height so the browser page scrolls vertically.
   const targetW = Math.min(
     BASE_WIDTH,
     availW,
@@ -110,6 +113,7 @@ export function WebAppFrame({ children }: { children: ReactNode }) {
             borderWidth: 1,
             borderColor: "#cfd3e3",
             overflow: "hidden",
+            position: "relative",
             boxShadow: "0 18px 48px rgba(27, 27, 45, 0.12)",
           } as unknown as ViewStyle
         }
@@ -127,16 +131,163 @@ export function Page({ children }: { children: ReactNode }) {
   return <SafeAreaView style={s.page}>{children}</SafeAreaView>;
 }
 
+export function BottomSheet({
+  open,
+  onClose,
+  title,
+  subtitle,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  const [sheetState] = useState(() => {
+    const value = new Animated.Value(0);
+    return {
+      value,
+      translateY: value.interpolate({
+        inputRange: [0, 1],
+        outputRange: [260, 0],
+      }),
+    };
+  });
+
+  useEffect(() => {
+    if (!open) {
+      sheetState.value.setValue(0);
+      return;
+    }
+    Animated.timing(sheetState.value, {
+      toValue: 1,
+      duration: 210,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== "web",
+    }).start();
+  }, [open, sheetState]);
+
+  useEffect(() => {
+    if (!open || Platform.OS !== "web" || typeof window === "undefined") return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const content = (
+    <View
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          justifyContent: "flex-end",
+          zIndex: 40,
+        },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="시트 배경 닫기"
+        onPress={onClose}
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: "rgba(27, 27, 45, 0.34)" },
+        ]}
+      />
+      <Animated.View
+        style={{
+          maxHeight: "82%",
+          backgroundColor: c.paper,
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+          borderTopWidth: 1,
+          borderColor: c.border,
+          paddingBottom: Math.max(insets.bottom, 12),
+          transform: [{ translateY: sheetState.translateY }],
+          overflow: "hidden",
+        }}
+      >
+        <View
+          style={{
+            alignItems: "center",
+            paddingTop: 8,
+            paddingBottom: 4,
+            backgroundColor: c.surface,
+          }}
+        >
+          <View
+            style={{
+              width: 36,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: c.line,
+            }}
+          />
+        </View>
+        <View
+          style={[
+            s.rowBetween,
+            {
+              paddingHorizontal: 16,
+              paddingTop: 6,
+              paddingBottom: 12,
+              backgroundColor: c.surface,
+              borderBottomWidth: 1,
+              borderBottomColor: c.border,
+            },
+          ]}
+        >
+          <View style={{ gap: 2, flex: 1, minWidth: 0 }}>
+            <Text style={s.title}>{title}</Text>
+            {!!subtitle && (
+              <Text style={[s.caption, { fontVariant: ["tabular-nums"] }]}>
+                {subtitle}
+              </Text>
+            )}
+          </View>
+          <Btn
+            compact
+            tone="outline"
+            text="닫기"
+            accessibilityLabel="시트 닫기"
+            onPress={onClose}
+          />
+        </View>
+        {children}
+      </Animated.View>
+    </View>
+  );
+
+  if (Platform.OS === "ios") {
+    return (
+      <KeyboardAvoidingView
+        behavior="padding"
+        style={StyleSheet.absoluteFill}
+        pointerEvents="box-none"
+      >
+        {content}
+      </KeyboardAvoidingView>
+    );
+  }
+  return content;
+}
+
 export const s = StyleSheet.create({
   page: {
     flex: 1,
     width: "100%",
     backgroundColor: c.paper,
+    position: "relative",
   },
   content: {
     paddingHorizontal: 16,
     paddingTop: 14,
-    paddingBottom: 56,
+    paddingBottom: 92,
     gap: 14,
   },
   row: {

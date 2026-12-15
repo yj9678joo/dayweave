@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { backend } from "./backend";
-import { occurs, offset, visibleOn, type Entry } from "./domain";
+import { dates, occurs, offset, visibleOn, type Entry } from "./domain";
 import {
   Btn,
   Field,
@@ -14,7 +14,106 @@ import {
   s,
 } from "./ui";
 
-type Appointment = { id: string; day: string; title: string };
+export type Appointment = { id: string; day: string; title: string };
+export type SharedEntry = { id: string; body: Entry };
+
+export function usePairMonthData(
+  owner: string,
+  month: string,
+  online: boolean,
+  enabled: boolean,
+) {
+  const activeQuery = !!backend && owner !== "local" && online && enabled;
+  const queryKey = `${owner}:${month}`;
+  const [snapshot, setSnapshot] = useState<{
+    key: string;
+    peer: string;
+    shared: SharedEntry[];
+    appointments: Appointment[];
+    error: string;
+  }>({
+    key: "",
+    peer: "",
+    shared: [],
+    appointments: [],
+    error: "",
+  });
+  const aliveRef = useRef(true);
+
+  const refresh = useCallback(
+    async (active: () => boolean = () => aliveRef.current) => {
+      if (!backend || owner === "local" || !online || !enabled) return;
+      const monthDays = dates(month);
+      const firstDay = monthDays[0];
+      const lastDay = monthDays[monthDays.length - 1];
+      try {
+        const result = await Promise.all([
+          backend
+            .from("partners")
+            .select("peer")
+            .eq("member", owner)
+            .maybeSingle(),
+          backend.rpc("shared_schedule"),
+          backend
+            .from("appointments")
+            .select("id,day,title")
+            .gte("day", firstDay)
+            .lte("day", lastDay),
+        ]);
+        if (!active()) return;
+        const problem = result.find((v) => v.error)?.error;
+        if (problem) throw problem;
+        setSnapshot({
+          key: queryKey,
+          peer: result[0].data?.peer ?? "",
+          shared: result[1].data ?? [],
+          appointments: result[2].data ?? [],
+          error: "",
+        });
+      } catch (e) {
+        if (active()) {
+          setSnapshot({
+            key: queryKey,
+            peer: "",
+            shared: [],
+            appointments: [],
+            error: message(e),
+          });
+        }
+      }
+    },
+    [owner, month, online, enabled, queryKey],
+  );
+
+  useEffect(() => {
+    aliveRef.current = true;
+    if (!activeQuery) {
+      return () => {
+        aliveRef.current = false;
+      };
+    }
+    let mounted = true;
+    const read = () => {
+      void refresh(() => mounted && aliveRef.current);
+    };
+    read();
+    const t = setInterval(read, 10000);
+    return () => {
+      mounted = false;
+      aliveRef.current = false;
+      clearInterval(t);
+    };
+  }, [refresh, activeQuery]);
+
+  const valid = activeQuery && snapshot.key === queryKey;
+  return {
+    peer: valid ? snapshot.peer : "",
+    shared: valid ? snapshot.shared : [],
+    appointments: valid ? snapshot.appointments : [],
+    error: valid ? snapshot.error : "",
+    refresh,
+  };
+}
 
 function formatSharedTime(entry: Entry, day: string) {
   if (!entry.start) return "종일";
@@ -33,18 +132,20 @@ export function Pair({
   date,
   online,
   tab,
+  onSyncChange,
 }: {
   owner: string;
   date: string;
   online: boolean;
   tab: string;
+  onSyncChange?: () => void;
 }) {
   const [ticket, setTicket] = useState(""),
     [invite, setInvite] = useState(""),
     [peer, setPeer] = useState(""),
     [name, setName] = useState(""),
     [editing, setEditing] = useState("");
-  const [shared, setShared] = useState<{ id: string; body: Entry }[]>([]),
+  const [shared, setShared] = useState<SharedEntry[]>([]),
     [events, setEvents] = useState<Appointment[]>([]),
     [error, setError] = useState("");
 
@@ -108,6 +209,7 @@ export function Pair({
       if (r.error) throw r.error;
       after?.(r.data);
       await refresh();
+      onSyncChange?.();
     } catch (e) {
       alert("공유 일정", message(e));
     }
@@ -235,7 +337,7 @@ export function Pair({
         </View>
       )}
 
-      {/* 1. 상대 공개 일정 목록 (상대 탭 · 우리 탭 공통, 카드 중첩 없는 플랫 시트) */}
+      {/* 1. 상대 공개 일정 목록 (상대 탭 · 우리 탭 공통) */}
       <View style={{ gap: 8 }}>
         <View style={s.rowBetween}>
           <View style={s.row}>
@@ -478,7 +580,7 @@ export function Pair({
         </View>
       )}
 
-      {/* 하단 연결 관리 영역 (일상 액션과 안전하게 분리) */}
+      {/* 하단 연결 관리 영역 */}
       <View
         style={[
           s.rowBetween,
