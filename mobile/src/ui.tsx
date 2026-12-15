@@ -303,6 +303,138 @@ export function BottomSheet({
 }
 
 /**
+ * LateralDrawer: Left-edge anchored full-height drawer sliding horizontally in/out,
+ * width fixed to exactly 30% of the app viewport (including desktop portrait frame).
+ */
+export function LateralDrawer({
+  open,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const [viewportW, setViewportW] = useState(() =>
+    Platform.OS === "web" && windowWidth > MOBILE_BREAKPOINT
+      ? BASE_WIDTH
+      : Math.max(MIN_FRAME_WIDTH, windowWidth || BASE_WIDTH),
+  );
+  const [hidden, setHidden] = useState(!open);
+  const [progress] = useState(() => new Animated.Value(open ? 1 : 0));
+
+  useEffect(() => {
+    if (open) {
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: Platform.OS !== "web",
+      }).start(({ finished }) => {
+        if (finished) setHidden(false);
+      });
+    } else {
+      Animated.timing(progress, {
+        toValue: 0,
+        duration: 170,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: Platform.OS !== "web",
+      }).start(({ finished }) => {
+        if (finished) setHidden(true);
+      });
+    }
+  }, [open, progress]);
+
+  useEffect(() => {
+    if (!open || Platform.OS !== "web" || typeof window === "undefined") return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  const visible = open || !hidden;
+  if (!visible) return null;
+
+  const drawerPx = Math.ceil(viewportW * 0.3);
+  const translateX = progress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-drawerPx, 0],
+  });
+
+  return (
+    <View
+      pointerEvents={open ? "auto" : "none"}
+      onLayout={(e) => {
+        const w = e.nativeEvent.layout.width;
+        if (w > 0 && Math.abs(w - viewportW) > 1) {
+          setViewportW(w);
+        }
+      }}
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          zIndex: 46,
+          overflow: "hidden",
+        },
+      ]}
+    >
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            backgroundColor: "rgba(27, 27, 45, 0.22)",
+            opacity: progress,
+          },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="메뉴 바깥 닫기"
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
+
+      <Animated.View
+        style={
+          {
+            position: "absolute",
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: "30%",
+            height: "100%",
+            backgroundColor: c.surface,
+            borderRightWidth: 1,
+            borderRightColor: c.border,
+            paddingTop: Math.max(insets.top, 14) + 8,
+            paddingBottom: Math.max(insets.bottom, 14),
+            paddingHorizontal: 8,
+            overflow: "hidden",
+            transform: [{ translateX }],
+            ...(Platform.OS === "web"
+              ? { boxShadow: "8px 0 24px rgba(27, 27, 45, 0.10)" }
+              : {
+                  shadowColor: "#1b1b2d",
+                  shadowOffset: { width: 4, height: 0 },
+                  shadowOpacity: 0.1,
+                  shadowRadius: 10,
+                  elevation: 10,
+                }),
+          } as unknown as ViewStyle
+        }
+      >
+        {children}
+      </Animated.View>
+    </View>
+  );
+}
+
+/**
  * DayPanel: ~50% bottom sheet with full-app outside press-catcher that dismisses
  * without clicking through to underlying dates. Supports drag expand (~84%) / dismiss.
  */

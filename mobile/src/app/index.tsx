@@ -30,6 +30,7 @@ import {
   BottomSheet,
   Btn,
   DayPanel,
+  LateralDrawer,
   Page,
   Tag,
   YearMonthPickerModal,
@@ -649,7 +650,7 @@ function Calendar({ owner }: { owner: string }) {
     grid.rangeStart,
     grid.rangeEnd,
     online,
-    sharedFilterEnabled,
+    sharedFilterEnabled || settings || pairSheetOpen,
   );
 
   const reload = useCallback(() => {
@@ -699,21 +700,37 @@ function Calendar({ owner }: { owner: string }) {
   }, [items, owner]);
 
   useEffect(() => {
+    if (!fabOpen || Platform.OS !== "web" || typeof window === "undefined")
+      return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        setFabOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fabOpen]);
+
+  useEffect(() => {
     if (
-      (!fabOpen && !drawerOpen) ||
+      !settings ||
+      pairSheetOpen ||
+      codesOpen ||
+      pickerOpen ||
+      drawerOpen ||
+      fabOpen ||
       Platform.OS !== "web" ||
       typeof window === "undefined"
     )
       return;
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
-        setFabOpen(false);
-        setDrawerOpen(false);
+        setSettings(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fabOpen, drawerOpen]);
+  }, [settings, pairSheetOpen, codesOpen, pickerOpen, drawerOpen, fabOpen]);
 
   function save(rows: { id?: string; body: Entry | null }[]) {
     store.save(rows);
@@ -1219,8 +1236,8 @@ function Calendar({ owner }: { owner: string }) {
             onPress={() => {
               setCodesOpen(false);
               setPanelOpen(false);
+              setSettings(false);
               setEdit(i);
-              scroll.current?.scrollTo({ y: 0, animated: true });
             }}
           />
           <Btn
@@ -1248,6 +1265,7 @@ function Calendar({ owner }: { owner: string }) {
     setPanelOpen(false);
     setCodesOpen(false);
     setPairSheetOpen(false);
+    setSettings(false);
     setRoster(false);
     if (kind === "journal" && existingJournalForSelectedDay) {
       setEdit(existingJournalForSelectedDay);
@@ -1262,6 +1280,7 @@ function Calendar({ owner }: { owner: string }) {
     setPanelOpen(false);
     setCodesOpen(false);
     setPairSheetOpen(false);
+    setSettings(false);
     setEdit(null);
     setRoster(true);
   }
@@ -1274,20 +1293,20 @@ function Calendar({ owner }: { owner: string }) {
     (status ? " · " + status : "");
 
   const fabBottom = Math.max(insets.bottom, 14) + 6;
-  const isMainCalendar = !edit && !roster;
+  const isCalendarSurface = !edit && !roster && !settings;
+  const canShowUtilitySheets = !edit && !roster;
   const anyOverlayOpen =
     panelOpen ||
     fabOpen ||
     drawerOpen ||
     pickerOpen ||
-    settings ||
     pairSheetOpen ||
     codesOpen;
   const lunarText = useMemo(() => formatKoreanLunar(day), [day]);
 
   return (
     <Page>
-      {/* 1. 상단 미니멀 헤더 (로고 없음, 좌측 햄버거 필터, 정중앙 YYYY.MM 단일 표기, 우측 톱니바퀴 계정) */}
+      {/* 1. 상단 미니멀 헤더 (로고 없음, 좌측 햄버거 필터 드로어, 정중앙 YYYY.MM, 우측 톱니바퀴 설정) */}
       <View
         style={{
           height: 50,
@@ -1315,7 +1334,7 @@ function Calendar({ owner }: { owner: string }) {
             accessibilityState={{ expanded: drawerOpen }}
             onPress={() => {
               setFabOpen(false);
-              setSettings(false);
+              setPickerOpen(false);
               setDrawerOpen((v) => !v);
             }}
             style={({ pressed }) => ({
@@ -1332,7 +1351,7 @@ function Calendar({ owner }: { owner: string }) {
           </Pressable>
         </View>
 
-        {/* 정중앙 YYYY.MM (하단 필터 요약 제거) */}
+        {/* 정중앙 YYYY.MM */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${activeYearNum}년 ${activeMonthNum}월, 연월 선택 열기`}
@@ -1365,7 +1384,7 @@ function Calendar({ owner }: { owner: string }) {
           <Text style={{ fontSize: 11, color: c.muted }}>▾</Text>
         </Pressable>
 
-        {/* 우측 영역 (고정폭 44: 우측 톱니바퀴 계정) */}
+        {/* 우측 영역 (고정폭 44: 우측 톱니바퀴 설정) */}
         <View
           style={{
             width: 44,
@@ -1376,11 +1395,17 @@ function Calendar({ owner }: { owner: string }) {
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="계정"
+            accessibilityLabel="설정"
             accessibilityState={{ selected: settings }}
             onPress={() => {
               setDrawerOpen(false);
               setFabOpen(false);
+              setPanelOpen(false);
+              setPickerOpen(false);
+              setPairSheetOpen(false);
+              setCodesOpen(false);
+              setEdit(null);
+              setRoster(false);
               setSettings((v) => !v);
             }}
             style={({ pressed }) => ({
@@ -1397,74 +1422,6 @@ function Calendar({ owner }: { owner: string }) {
           </Pressable>
         </View>
       </View>
-
-      {/* 우측 톱니바퀴: 기존 계정 및 동기화 패널 (SCR-03) */}
-      {settings && (
-        <View
-          style={{
-            paddingHorizontal: 14,
-            paddingVertical: 12,
-            backgroundColor: c.surface,
-            borderBottomWidth: 1,
-            borderBottomColor: c.border,
-            gap: 8,
-            zIndex: 24,
-          }}
-        >
-          <View style={s.rowBetween}>
-            <Text style={s.sub}>계정 및 동기화</Text>
-            <Text style={s.caption}>{statusLine}</Text>
-          </View>
-          {owner === "local" ? (
-            <Text style={s.muted}>
-              서버 계정을 연결하려면 앱의 Supabase 환경설정이 필요해요. 현재는 이
-              기기에 저장되는 로컬 모드입니다.
-            </Text>
-          ) : (
-            <View style={s.row}>
-              <Btn compact tone="outline" text="지금 동기화" onPress={sync} />
-              <Btn
-                compact
-                tone="outline"
-                text="로그아웃"
-                onPress={() =>
-                  alert(
-                    "로그아웃",
-                    pending
-                      ? "미전송 " +
-                          pending +
-                          "건이 있습니다. 동기화하거나 기기에서 폐기하세요."
-                      : "이 기기의 개인 데이터를 지웁니다.",
-                    [
-                      { text: "취소" },
-                      { text: "동기화", onPress: sync },
-                      {
-                        text: "기기에서 지우고 로그아웃",
-                        onPress: () => exit(false),
-                      },
-                    ],
-                  )
-                }
-              />
-              <Btn
-                compact
-                tone="danger"
-                text="계정 삭제"
-                onPress={() =>
-                  alert(
-                    "계정과 데이터를 삭제할까요?",
-                    "Apple 본인 확인 후 복원할 수 없습니다.",
-                    [
-                      { text: "취소" },
-                      { text: "삭제", onPress: () => exit(true) },
-                    ],
-                  )
-                }
-              />
-            </View>
-          )}
-        </View>
-      )}
 
       {/* 동기화 충돌 해결 배너 (SCR-04) */}
       {conflicts.length > 0 && (
@@ -1579,6 +1536,152 @@ function Calendar({ owner }: { owner: string }) {
             save={save}
             close={() => setRoster(false)}
           />
+        </ScrollView>
+      ) : settings ? (
+        <ScrollView
+          ref={scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={s.content}
+        >
+          <View style={s.rowBetween}>
+            <Text style={s.title}>설정</Text>
+            <Btn
+              compact
+              tone="outline"
+              text="달력으로"
+              onPress={() => setSettings(false)}
+            />
+          </View>
+
+          {/* 계정 및 동기화 (SCR-03) */}
+          <View style={[s.section, { padding: 14, gap: 10 }]}>
+            <View style={s.rowBetween}>
+              <Text style={s.sub}>계정 및 동기화</Text>
+              <Text style={s.caption}>{statusLine}</Text>
+            </View>
+            {owner === "local" ? (
+              <Text style={s.muted}>
+                서버 계정을 연결하려면 앱의 Supabase 환경설정이 필요해요. 현재는
+                이 기기에 저장되는 로컬 모드입니다.
+              </Text>
+            ) : (
+              <View style={s.row}>
+                <Btn compact tone="outline" text="지금 동기화" onPress={sync} />
+                <Btn
+                  compact
+                  tone="outline"
+                  text="로그아웃"
+                  onPress={() =>
+                    alert(
+                      "로그아웃",
+                      pending
+                        ? "미전송 " +
+                            pending +
+                            "건이 있습니다. 동기화하거나 기기에서 폐기하세요."
+                        : "이 기기의 개인 데이터를 지웁니다.",
+                      [
+                        { text: "취소" },
+                        { text: "동기화", onPress: sync },
+                        {
+                          text: "기기에서 지우고 로그아웃",
+                          onPress: () => exit(false),
+                        },
+                      ],
+                    )
+                  }
+                />
+                <Btn
+                  compact
+                  tone="danger"
+                  text="계정 삭제"
+                  onPress={() =>
+                    alert(
+                      "계정과 데이터를 삭제할까요?",
+                      "Apple 본인 확인 후 복원할 수 없습니다.",
+                      [
+                        { text: "취소" },
+                        { text: "삭제", onPress: () => exit(true) },
+                      ],
+                    )
+                  }
+                />
+              </View>
+            )}
+          </View>
+
+          {/* 공유 캘린더 · 초대 및 공동 약속 관리 (SCR-08 기존 흐름 연결) */}
+          <View style={[s.section, { padding: 14, gap: 10 }]}>
+            <View style={s.rowBetween}>
+              <Text style={s.sub}>공유 캘린더 · 공동 약속</Text>
+              <Text style={s.caption}>
+                {!backend || owner === "local"
+                  ? "로컬 모드"
+                  : !online
+                    ? "오프라인"
+                    : pairMonth.peer
+                      ? "1:1 연결됨"
+                      : "미연결"}
+              </Text>
+            </View>
+            <Text style={s.muted}>
+              {!backend || owner === "local"
+                ? "계정을 연결하면 초대 코드로 상대방과 공유 캘린더 및 공동 약속을 함께 관리할 수 있어요."
+                : pairMonth.peer
+                  ? "연결된 상대와의 공유 상태 확인, 공동 약속 추가·수정 및 연결 해제를 관리해요."
+                  : "1:1 초대 코드를 만들거나 전달받은 코드를 입력해 상대방과 연결해요."}
+            </Text>
+            {!!pairMonth.error && (
+              <View style={s.errorBox}>
+                <Text style={s.errorText}>{pairMonth.error}</Text>
+              </View>
+            )}
+            <View style={s.row}>
+              <Btn
+                compact
+                chosen={!pairMonth.peer && !!backend && owner !== "local"}
+                tone={
+                  !pairMonth.peer && !!backend && owner !== "local"
+                    ? "default"
+                    : "outline"
+                }
+                text={
+                  pairMonth.peer
+                    ? "1:1 공유 및 공동 약속 관리"
+                    : "상대방 초대 · 연결 설정"
+                }
+                onPress={() => setPairSheetOpen(true)}
+              />
+            </View>
+          </View>
+
+          {/* 근무 코드 사전 관리 */}
+          <View style={[s.section, { padding: 14, gap: 10 }]}>
+            <View style={s.rowBetween}>
+              <Text style={s.sub}>근무 코드 사전</Text>
+              <Text style={[s.caption, { fontVariant: ["tabular-nums"] }]}>
+                등록 {codeItems.length}개
+              </Text>
+            </View>
+            <Text style={s.muted}>
+              자주 쓰는 근무 코드와 시간을 등록해 두면 근무표 첨부에서 바로
+              매칭돼요.
+            </Text>
+            <View style={s.row}>
+              <Btn
+                compact
+                tone="outline"
+                text={`근무 코드 사전 (${codeItems.length})`}
+                onPress={() => setCodesOpen(true)}
+              />
+              <Btn
+                compact
+                tone="outline"
+                text="+ 근무코드 추가"
+                onPress={() => openEditorForKind("code")}
+              />
+            </View>
+          </View>
         </ScrollView>
       ) : (
         <View
@@ -1802,195 +1905,110 @@ function Calendar({ owner }: { owner: string }) {
         </View>
       )}
 
-      {/* 좌측 햄버거 드롭다운/드로어: 나 / 너 / 우리 다중 체크박스(최소 1개 유지) + 공유 연결 · 근무코드 사전 접근 */}
-      {drawerOpen && (
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            { zIndex: 45, flexDirection: "row" },
-          ]}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="필터 메뉴 닫기"
-            onPress={() => setDrawerOpen(false)}
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: "rgba(27, 27, 45, 0.22)" },
-            ]}
-          />
-          <View
-            style={{
-              marginTop: 54,
-              marginLeft: 10,
-              alignSelf: "flex-start",
-              width: 244,
-              borderRadius: 16,
-              backgroundColor: c.surface,
-              borderWidth: 1,
-              borderColor: c.border,
-              padding: 12,
-              gap: 10,
-            }}
-          >
-            <Text style={s.groupLabel}>캘린더 표시 필터</Text>
+      {/* 좌측 에지 고정 30% 전체 높이 슬라이드 인/아웃 드로어 (체크박스 3개 + 근무표 첨부 1개만 유지) */}
+      <LateralDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
+        <View style={{ gap: 6 }}>
+          {(["나", "너", "우리"] as const).map((key) => {
+            const checked = filters[key];
+            const enabledCount =
+              (filters.나 ? 1 : 0) +
+              (filters.너 ? 1 : 0) +
+              (filters.우리 ? 1 : 0);
+            const locked = checked && enabledCount <= 1;
+            const sw = OWNER_SWATCH[key];
 
-            <View style={{ gap: 4 }}>
-              {(
-                [
-                  {
-                    key: "나" as const,
-                    desc: "내 일정 · 근무 · 할 일 · 기록",
-                  },
-                  {
-                    key: "너" as const,
-                    desc: "상대가 공개한 일정",
-                  },
-                  {
-                    key: "우리" as const,
-                    desc: "함께 잡은 공동 약속",
-                  },
-                ]
-              ).map(({ key, desc }) => {
-                const checked = filters[key];
-                const enabledCount =
-                  (filters.나 ? 1 : 0) +
-                  (filters.너 ? 1 : 0) +
-                  (filters.우리 ? 1 : 0);
-                const locked = checked && enabledCount <= 1;
-                const sw = OWNER_SWATCH[key];
-
-                return (
-                  <Pressable
-                    key={key}
-                    accessibilityRole="checkbox"
-                    accessibilityLabel={`${key} 표시`}
-                    accessibilityState={{ checked, disabled: locked }}
-                    aria-checked={checked}
-                    aria-disabled={locked}
-                    onPress={() => toggleFilter(key)}
-                    style={({ pressed }) => ({
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 10,
-                      paddingVertical: 8,
-                      paddingHorizontal: 8,
-                      borderRadius: 10,
-                      backgroundColor: pressed ? c.paper : "transparent",
-                    })}
-                  >
-                    <View
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="checkbox"
+                accessibilityLabel={`${key} 표시`}
+                accessibilityState={{ checked, disabled: locked }}
+                aria-checked={checked}
+                aria-disabled={locked}
+                onPress={() => toggleFilter(key)}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  flexWrap: "nowrap",
+                  gap: 7,
+                  paddingVertical: 8,
+                  paddingHorizontal: 4,
+                  borderRadius: 8,
+                  backgroundColor: pressed ? c.paper : "transparent",
+                })}
+              >
+                <View
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: 5,
+                    borderWidth: checked ? 0 : 1.5,
+                    borderColor: c.line,
+                    backgroundColor: checked ? sw.color : c.surface,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {checked && (
+                    <Text
                       style={{
-                        width: 20,
-                        height: 20,
-                        borderRadius: 6,
-                        borderWidth: checked ? 0 : 1.5,
-                        borderColor: c.line,
-                        backgroundColor: checked ? sw.color : c.surface,
-                        alignItems: "center",
-                        justifyContent: "center",
+                        color: "#ffffff",
+                        fontSize: 11,
+                        fontWeight: "800",
+                        lineHeight: 13,
                       }}
                     >
-                      {checked && (
-                        <Text
-                          style={{
-                            color: "#ffffff",
-                            fontSize: 12,
-                            fontWeight: "800",
-                            lineHeight: 14,
-                          }}
-                        >
-                          ✓
-                        </Text>
-                      )}
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          fontWeight: "700",
-                          color: c.ink,
-                        }}
-                      >
-                        {key}
-                      </Text>
-                      <Text style={s.caption} numberOfLines={1}>
-                        {desc}
-                      </Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-
-            <View style={s.divider} />
-
-            {/* 햄버거 메뉴 내 근무표 첨부(현재 표시 중인 월 기준), 공유 연결·공동 약속, 근무 코드 사전, 월 이동 */}
-            <View style={{ gap: 6 }}>
-              <Btn
-                compact
-                chosen
-                text={`근무표 첨부 (${activeMonthNum}월)`}
-                accessibilityLabel="근무표 첨부"
-                onPress={openRosterMenu}
-              />
-
-              <Btn
-                compact
-                tone="outline"
-                text={`근무 코드 사전 (${codeItems.length})`}
-                onPress={() => {
-                  setDrawerOpen(false);
-                  setPanelOpen(false);
-                  setCodesOpen(true);
-                }}
-              />
-
-              <Btn
-                compact
-                tone="outline"
-                text={
-                  pairMonth.peer
-                    ? "1:1 공유 및 공동 약속 관리"
-                    : "상대방 초대 · 연결 설정"
-                }
-                onPress={() => {
-                  setDrawerOpen(false);
-                  setPanelOpen(false);
-                  setPairSheetOpen(true);
-                }}
-              />
-
-              {sharedFilterEnabled && !!pairMonth.error && (
-                <Text style={s.errorText} numberOfLines={2}>
-                  {pairMonth.error}
+                      ✓
+                    </Text>
+                  )}
+                </View>
+                <Text
+                  numberOfLines={1}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    fontSize: 13.5,
+                    fontWeight: "700",
+                    color: c.ink,
+                  }}
+                >
+                  {key}
                 </Text>
-              )}
+              </Pressable>
+            );
+          })}
 
-              <View style={{ flexDirection: "row", gap: 6 }}>
-                <Btn
-                  full
-                  compact
-                  tone="outline"
-                  text="‹ 이전 달"
-                  accessibilityLabel="이전 달"
-                  onPress={() => moveMonth(-1)}
-                />
-                <Btn
-                  full
-                  compact
-                  tone="outline"
-                  text="다음 달 ›"
-                  accessibilityLabel="다음 달"
-                  onPress={() => moveMonth(1)}
-                />
-              </View>
-            </View>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="근무표 첨부"
+            onPress={openRosterMenu}
+            style={({ pressed }) => ({
+              marginTop: 6,
+              paddingVertical: 8,
+              paddingHorizontal: 4,
+              borderRadius: 8,
+              backgroundColor: c.accent,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: pressed ? 0.84 : 1,
+            })}
+          >
+            <Text
+              numberOfLines={1}
+              style={{
+                fontSize: 11.5,
+                lineHeight: 15,
+                fontWeight: "700",
+                color: "#ffffff",
+              }}
+            >
+              근무표 첨부
+            </Text>
+          </Pressable>
         </View>
-      )}
+      </LateralDrawer>
 
-      {/* 중앙 헤더 탭: 연도 / 월 스크롤 휠 모달 */}
+      {/* 중앙 헤더 탭: 연도 / 월 스크롤 휠 바텀 시트 */}
       <YearMonthPickerModal
         key={pickerOpen ? `${activeYearNum}-${activeMonthNum}` : "closed"}
         open={pickerOpen}
@@ -2008,6 +2026,7 @@ function Calendar({ owner }: { owner: string }) {
           ).padStart(2, "0")}`;
           setDay(nextDay);
           setPickerOpen(false);
+          setSettings(false);
           setEdit(null);
           setRoster(false);
         }}
@@ -2015,7 +2034,7 @@ function Calendar({ owner }: { owner: string }) {
 
       {/* 3. 날짜 선택 시 ~50% 클린 하단 시트 (바깥 영역 탭 시 닫힘만 수행·밑 날짜 클릭 차단) */}
       <DayPanel
-        open={isMainCalendar && panelOpen}
+        open={isCalendarSurface && panelOpen}
         expanded={panelExpanded}
         onToggleExpand={setPanelExpanded}
         suspendEscape={
@@ -2249,7 +2268,7 @@ function Calendar({ owner }: { owner: string }) {
       </DayPanel>
 
       {/* 기본 달력 하단 중앙 고정 '오늘' 버튼 (항상 노출, 시트나 오버레이 열림 시 숨김, 탭 시 시트 열지 않고 오늘로 복귀) */}
-      {isMainCalendar && !anyOverlayOpen && (
+      {isCalendarSurface && !anyOverlayOpen && (
         <View
           pointerEvents="box-none"
           style={{
@@ -2300,8 +2319,8 @@ function Calendar({ owner }: { owner: string }) {
         </View>
       )}
 
-      {/* 4. 우측 하단 고정 + 버튼(메인 달력과 일간 패널 위 동일한 좌표 정렬) 및 6개 흰색 플로팅 메뉴 */}
-      {isMainCalendar && (
+      {/* 4. 우측 하단 고정 + 버튼(메인 달력과 일간 패널 위 동일한 좌표 정렬) 및 5개 흰색 플로팅 메뉴 */}
+      {isCalendarSurface && (
         <>
           {fabOpen && (
             <View
@@ -2422,7 +2441,7 @@ function Calendar({ owner }: { owner: string }) {
 
       {/* 1:1 공유 초대·연결 및 공동 약속 관리 시트 (SCR-08 보존) */}
       <BottomSheet
-        open={isMainCalendar && pairSheetOpen}
+        open={canShowUtilitySheets && pairSheetOpen}
         suspendEscape={fabOpen || drawerOpen || pickerOpen}
         onClose={() => setPairSheetOpen(false)}
         title="공유 캘린더 · 공동 약속"
@@ -2449,7 +2468,7 @@ function Calendar({ owner }: { owner: string }) {
 
       {/* 근무 코드 사전 시트 보존 */}
       <BottomSheet
-        open={isMainCalendar && codesOpen}
+        open={canShowUtilitySheets && codesOpen}
         suspendEscape={fabOpen || drawerOpen || pickerOpen}
         onClose={() => setCodesOpen(false)}
         title="근무 코드 사전"
