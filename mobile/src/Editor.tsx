@@ -119,6 +119,8 @@ export function Editor({
                 onPress={() =>
                   change({
                     kind,
+                    endDate: undefined,
+                    location: undefined,
                     start: "",
                     end: "",
                     repeat: "none",
@@ -142,15 +144,32 @@ export function Editor({
         </View>
 
         {e.kind !== "code" && (
-          <Field
-            label="날짜"
-            hint={validDatePreview}
-            placeholder="YYYY-MM-DD"
-            autoCapitalize="none"
-            autoCorrect={false}
-            value={e.date}
-            onChangeText={(date) => change({ date })}
-          />
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Field
+              containerStyle={{ flex: 1 }}
+              label="날짜"
+              hint={validDatePreview}
+              placeholder="YYYY-MM-DD"
+              autoCapitalize="none"
+              autoCorrect={false}
+              value={e.date}
+              onChangeText={(date) => change({ date })}
+            />
+            {e.kind === "event" && e.repeat === "none" && (
+              <Field
+                containerStyle={{ flex: 1 }}
+                label="종료 날짜 (선택)"
+                hint="연속 일정"
+                placeholder={e.date}
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={e.endDate ?? ""}
+                onChangeText={(v) =>
+                  change({ endDate: v.trim() ? v : undefined })
+                }
+              />
+            )}
+          </View>
         )}
 
         {e.kind !== "journal" && (
@@ -161,6 +180,16 @@ export function Editor({
             autoCapitalize={e.kind === "code" ? "characters" : "sentences"}
             value={e.title}
             onChangeText={(title) => change({ title })}
+          />
+        )}
+
+        {e.kind === "event" && (
+          <Field
+            label="장소 (선택)"
+            hint="일간 목록에 표시"
+            placeholder="예: 강남역 3번 출구, 병원 본관"
+            value={e.location ?? ""}
+            onChangeText={(v) => change({ location: v || undefined })}
           />
         )}
 
@@ -282,7 +311,12 @@ export function Editor({
                   text={v}
                   chosen={e.repeat === k}
                   tone={e.repeat === k ? "default" : "outline"}
-                  onPress={() => change({ repeat: k })}
+                  onPress={() =>
+                    change({
+                      repeat: k,
+                      ...(k !== "none" ? { endDate: undefined } : null),
+                    })
+                  }
                 />
               ))}
             </View>

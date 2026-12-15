@@ -1,11 +1,21 @@
-import { type ReactNode, useEffect, useState } from "react";
+import {
+  type ComponentRef,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Alert,
   Animated,
   Easing,
   KeyboardAvoidingView,
+  PanResponder,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -25,10 +35,13 @@ export const c = {
   ink: "#1b1b2d",
   muted: "#52536f",
   subtle: "#787a96",
+  adjacent: "#a5a8be",
   accent: "#5663b8",
   accentSoft: "#eef0fb",
+  selectedCircle: "#e4e6ef",
   line: "#bfc1cf",
   border: "#dfe1ec",
+  hairline: "#eceef4",
   paper: "#f9fafb",
   surface: "#ffffff",
   pale: "#e4e5ec",
@@ -40,6 +53,7 @@ export const c = {
 export const role = {
   나: { color: "#77c0f8", text: "#155e96", bg: "#eff7fe" },
   상대: { color: "#eeae3f", text: "#8f5b07", bg: "#fdf5e8" },
+  너: { color: "#eeae3f", text: "#8f5b07", bg: "#fdf5e8" },
   우리: { color: "#4aa23f", text: "#26681e", bg: "#e9f4e8" },
 } as const;
 
@@ -58,13 +72,16 @@ export function WebAppFrame({ children }: { children: ReactNode }) {
   if (isMobileViewport) {
     return (
       <View
-        style={{
-          flex: 1,
-          width: "100%",
-          minHeight: height || "100%",
-          backgroundColor: c.paper,
-          overflow: "hidden",
-        }}
+        style={
+          {
+            flex: 1,
+            width: "100%",
+            height: height || "100vh",
+            minHeight: height || "100vh",
+            backgroundColor: c.paper,
+            overflow: "hidden",
+          } as unknown as ViewStyle
+        }
       >
         {children}
       </View>
@@ -136,12 +153,14 @@ export function BottomSheet({
   onClose,
   title,
   subtitle,
+  suspendEscape = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   subtitle?: string;
+  suspendEscape?: boolean;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -170,13 +189,19 @@ export function BottomSheet({
   }, [open, sheetState]);
 
   useEffect(() => {
-    if (!open || Platform.OS !== "web" || typeof window === "undefined") return;
+    if (
+      !open ||
+      suspendEscape ||
+      Platform.OS !== "web" ||
+      typeof window === "undefined"
+    )
+      return;
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, suspendEscape, onClose]);
 
   if (!open) return null;
 
@@ -275,6 +300,604 @@ export function BottomSheet({
     );
   }
   return content;
+}
+
+/**
+ * DayPanel: ~50% bottom panel that keeps the calendar above visible & actionable.
+ * Supports drag up to expand (~84%), drag down to collapse or dismiss, and accessible close.
+ */
+export function DayPanel({
+  open,
+  expanded,
+  onToggleExpand,
+  onClose,
+  suspendEscape = false,
+  headerLeft,
+  headerRight,
+  children,
+}: {
+  open: boolean;
+  expanded: boolean;
+  onToggleExpand: (next: boolean) => void;
+  onClose: () => void;
+  suspendEscape?: boolean;
+  headerLeft: ReactNode;
+  headerRight?: ReactNode;
+  children: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  const [dragState] = useState(() => {
+    const enter = new Animated.Value(0);
+    const dragY = new Animated.Value(0);
+    return {
+      enter,
+      dragY,
+      slideY: enter.interpolate({
+        inputRange: [0, 1],
+        outputRange: [320, 0],
+      }),
+    };
+  });
+
+  useEffect(() => {
+    if (!open) {
+      dragState.enter.setValue(0);
+      dragState.dragY.setValue(0);
+      return;
+    }
+    dragState.dragY.setValue(0);
+    Animated.timing(dragState.enter, {
+      toValue: 1,
+      duration: 200,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== "web",
+    }).start();
+  }, [open, dragState]);
+
+  useEffect(() => {
+    if (
+      !open ||
+      suspendEscape ||
+      Platform.OS !== "web" ||
+      typeof window === "undefined"
+    )
+      return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, suspendEscape, onClose]);
+
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) =>
+          Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderMove: (_, g) => {
+          if (g.dy > 0) {
+            dragState.dragY.setValue(g.dy);
+          } else {
+            dragState.dragY.setValue(g.dy * 0.25);
+          }
+        },
+        onPanResponderRelease: (_, g) => {
+          const dy = g.dy;
+          const vy = g.vy;
+          Animated.spring(dragState.dragY, {
+            toValue: 0,
+            useNativeDriver: Platform.OS !== "web",
+            bounciness: 0,
+          }).start();
+          if (dy < -36 || vy < -0.5) {
+            onToggleExpand(true);
+          } else if (dy > 52 || vy > 0.65) {
+            if (expanded) {
+              onToggleExpand(false);
+            } else {
+              onClose();
+            }
+          }
+        },
+        onPanResponderTerminate: () => {
+          dragState.dragY.setValue(0);
+        },
+      }),
+    [dragState, expanded, onToggleExpand, onClose],
+  );
+
+  if (!open) return null;
+
+  const panel = (
+    <Animated.View
+      accessibilityViewIsModal={false}
+      style={
+        {
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: expanded ? "84%" : "50%",
+          backgroundColor: c.surface,
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+          borderTopWidth: 1,
+          borderColor: c.border,
+          paddingBottom: Math.max(insets.bottom, 8),
+          zIndex: 20,
+          overflow: "hidden",
+          transform: [
+            { translateY: dragState.slideY },
+            { translateY: dragState.dragY },
+          ],
+          ...(Platform.OS === "web"
+            ? { boxShadow: "0 -10px 28px rgba(27, 27, 45, 0.10)" }
+            : {
+                shadowColor: "#1b1b2d",
+                shadowOffset: { width: 0, height: -4 },
+                shadowOpacity: 0.08,
+                shadowRadius: 12,
+                elevation: 10,
+              }),
+        } as unknown as ViewStyle
+      }
+    >
+      <View
+        {...responder.panHandlers}
+        style={{
+          backgroundColor: c.surface,
+          borderBottomWidth: 1,
+          borderBottomColor: c.hairline,
+          paddingTop: 6,
+          paddingBottom: 10,
+          paddingHorizontal: 16,
+          gap: 6,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={expanded ? "패널 절반 크기로 줄이기" : "패널 크게 펼치기"}
+          onPress={() => onToggleExpand(!expanded)}
+          style={{
+            alignItems: "center",
+            paddingVertical: 4,
+          }}
+        >
+          <View
+            style={{
+              width: 38,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: c.line,
+            }}
+          />
+        </Pressable>
+        <View style={s.rowBetween}>
+          <View style={{ flex: 1, minWidth: 0 }}>{headerLeft}</View>
+          <View style={[s.row, { gap: 6 }]}>
+            {headerRight}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="일정 패널 닫기"
+              onPress={onClose}
+              style={({ pressed }) => ({
+                width: 30,
+                height: 30,
+                borderRadius: 15,
+                backgroundColor: pressed ? c.pale : c.paper,
+                borderWidth: 1,
+                borderColor: c.border,
+                alignItems: "center",
+                justifyContent: "center",
+              })}
+            >
+              <Text
+                style={{
+                  fontSize: 16,
+                  lineHeight: 18,
+                  fontWeight: "600",
+                  color: c.muted,
+                }}
+              >
+                ×
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+      <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
+    </Animated.View>
+  );
+
+  if (Platform.OS === "ios") {
+    return (
+      <KeyboardAvoidingView
+        behavior="padding"
+        pointerEvents="box-none"
+        style={StyleSheet.absoluteFill}
+      >
+        {panel}
+      </KeyboardAvoidingView>
+    );
+  }
+  return panel;
+}
+
+const PICKER_YEARS = Array.from({ length: 150 }, (_, i) => 1950 + i);
+const PICKER_MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
+const WHEEL_ITEM_H = 38;
+const WHEEL_VISIBLE_ROWS = 5;
+const WHEEL_PAD_H = ((WHEEL_VISIBLE_ROWS - 1) / 2) * WHEEL_ITEM_H;
+
+function WheelColumn({
+  values,
+  selectedValue,
+  formatItem,
+  unitLabel,
+  prevLabel,
+  nextLabel,
+  onSelect,
+}: {
+  values: readonly number[];
+  selectedValue: number;
+  formatItem: (v: number) => string;
+  unitLabel: string;
+  prevLabel: string;
+  nextLabel: string;
+  onSelect: (v: number) => void;
+}) {
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const programmaticUntil = useRef(0);
+  const snapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectedIndex = Math.max(0, values.indexOf(selectedValue));
+
+  const scrollToIndex = useCallback((idx: number, animated: boolean) => {
+    const clamped = Math.max(0, Math.min(values.length - 1, idx));
+    programmaticUntil.current = Date.now() + (animated ? 280 : 100);
+    scrollRef.current?.scrollTo({
+      y: clamped * WHEEL_ITEM_H,
+      animated,
+    });
+  }, [values.length]);
+
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    if (mountedRef.current) return;
+    mountedRef.current = true;
+    const id = setTimeout(() => {
+      scrollToIndex(selectedIndex, false);
+    }, 0);
+    return () => clearTimeout(id);
+  }, [scrollToIndex, selectedIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (snapTimer.current) clearTimeout(snapTimer.current);
+    };
+  }, []);
+
+  const chooseIndex = (idx: number, animated = true) => {
+    const clamped = Math.max(0, Math.min(values.length - 1, idx));
+    const nextVal = values[clamped];
+    if (nextVal !== selectedValue) {
+      onSelect(nextVal);
+    }
+    scrollToIndex(clamped, animated);
+  };
+
+  return (
+    <View
+      style={{
+        flex: 1,
+        borderWidth: 1,
+        borderColor: c.border,
+        borderRadius: 12,
+        overflow: "hidden",
+        backgroundColor: c.paper,
+      }}
+    >
+      <View
+        style={[
+          s.rowBetween,
+          {
+            paddingHorizontal: 8,
+            paddingVertical: 5,
+            borderBottomWidth: 1,
+            borderBottomColor: c.hairline,
+            backgroundColor: c.surface,
+          },
+        ]}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={prevLabel}
+          disabled={selectedIndex <= 0}
+          onPress={() => chooseIndex(selectedIndex - 1)}
+          style={{
+            paddingHorizontal: 7,
+            paddingVertical: 2,
+            opacity: selectedIndex <= 0 ? 0.35 : 1,
+          }}
+        >
+          <Text style={{ fontSize: 14, fontWeight: "700", color: c.muted }}>
+            −
+          </Text>
+        </Pressable>
+        <Text
+          style={{
+            fontSize: 12,
+            fontWeight: "700",
+            color: c.ink,
+            fontVariant: ["tabular-nums"],
+          }}
+        >
+          {unitLabel}
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={nextLabel}
+          disabled={selectedIndex >= values.length - 1}
+          onPress={() => chooseIndex(selectedIndex + 1)}
+          style={{
+            paddingHorizontal: 7,
+            paddingVertical: 2,
+            opacity: selectedIndex >= values.length - 1 ? 0.35 : 1,
+          }}
+        >
+          <Text style={{ fontSize: 14, fontWeight: "700", color: c.muted }}>
+            +
+          </Text>
+        </Pressable>
+      </View>
+
+      <View
+        style={{
+          height: WHEEL_ITEM_H * WHEEL_VISIBLE_ROWS,
+          position: "relative",
+        }}
+      >
+        {/* 중앙 스냅 강조 레일 */}
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 6,
+            right: 6,
+            top: WHEEL_PAD_H,
+            height: WHEEL_ITEM_H,
+            borderRadius: 9,
+            backgroundColor: c.accentSoft,
+            borderWidth: 1,
+            borderColor: "#d6daf4",
+          }}
+        />
+        <ScrollView
+          ref={scrollRef}
+          showsVerticalScrollIndicator={false}
+          snapToInterval={WHEEL_ITEM_H}
+          decelerationRate="fast"
+          scrollEventThrottle={16}
+          contentContainerStyle={{
+            paddingVertical: WHEEL_PAD_H,
+          }}
+          onScroll={(e) => {
+            if (Date.now() < programmaticUntil.current) return;
+            const y = e.nativeEvent.contentOffset.y;
+            const idx = Math.max(
+              0,
+              Math.min(values.length - 1, Math.round(y / WHEEL_ITEM_H)),
+            );
+            const candidate = values[idx];
+            if (candidate !== undefined && candidate !== selectedValue) {
+              onSelect(candidate);
+            }
+            if (Platform.OS === "web") {
+              if (snapTimer.current) clearTimeout(snapTimer.current);
+              snapTimer.current = setTimeout(() => {
+                if (Date.now() < programmaticUntil.current) return;
+                scrollToIndex(idx, true);
+              }, 130);
+            }
+          }}
+          onMomentumScrollEnd={(e) => {
+            if (Date.now() < programmaticUntil.current) return;
+            const idx = Math.max(
+              0,
+              Math.min(
+                values.length - 1,
+                Math.round(e.nativeEvent.contentOffset.y / WHEEL_ITEM_H),
+              ),
+            );
+            const candidate = values[idx];
+            if (candidate !== undefined && candidate !== selectedValue) {
+              onSelect(candidate);
+            }
+          }}
+        >
+          {values.map((val, idx) => {
+            const selected = val === selectedValue;
+            return (
+              <Pressable
+                key={val}
+                accessibilityRole="button"
+                accessibilityLabel={formatItem(val)}
+                accessibilityState={{ selected }}
+                onPress={() => chooseIndex(idx)}
+                style={{
+                  height: WHEEL_ITEM_H,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: selected ? 16 : 14,
+                    fontWeight: selected ? "700" : "500",
+                    color: selected ? c.accent : c.muted,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {formatItem(val)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+export function YearMonthPickerModal({
+  open,
+  year,
+  month,
+  currentYear,
+  currentMonth,
+  onCancel,
+  onConfirm,
+}: {
+  open: boolean;
+  year: number;
+  month: number;
+  currentYear: number;
+  currentMonth: number;
+  onCancel: () => void;
+  onConfirm: (nextYear: number, nextMonth: number) => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [draftYear, setDraftYear] = useState(year);
+  const [draftMonth, setDraftMonth] = useState(month);
+  const [jumpSeq, setJumpSeq] = useState(0);
+  const [sheetAnim] = useState(() => {
+    const value = new Animated.Value(0);
+    return {
+      value,
+      translateY: value.interpolate({
+        inputRange: [0, 1],
+        outputRange: [280, 0],
+      }),
+    };
+  });
+
+  useEffect(() => {
+    if (!open) {
+      sheetAnim.value.setValue(0);
+      return;
+    }
+    Animated.timing(sheetAnim.value, {
+      toValue: 1,
+      duration: 210,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== "web",
+    }).start();
+  }, [open, sheetAnim]);
+
+  useEffect(() => {
+    if (!open || Platform.OS !== "web" || typeof window === "undefined") return;
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+
+  return (
+    <View
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          zIndex: 55,
+          justifyContent: "flex-end",
+        },
+      ]}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="연월 선택 닫기"
+        onPress={onCancel}
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: "rgba(27, 27, 45, 0.34)" },
+        ]}
+      />
+      <Animated.View
+        style={{
+          width: "100%",
+          backgroundColor: c.surface,
+          borderTopLeftRadius: 20,
+          borderTopRightRadius: 20,
+          borderTopWidth: 1,
+          borderColor: c.border,
+          paddingHorizontal: 16,
+          paddingTop: 8,
+          paddingBottom: Math.max(insets.bottom, 14),
+          gap: 12,
+          transform: [{ translateY: sheetAnim.translateY }],
+          overflow: "hidden",
+        }}
+      >
+        <View style={{ alignItems: "center", paddingBottom: 2 }}>
+          <View
+            style={{
+              width: 36,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: c.line,
+            }}
+          />
+        </View>
+        <View style={s.rowBetween}>
+          <Text style={s.sub}>연도 · 월 이동</Text>
+          <Btn
+            compact
+            tone="outline"
+            text="이번 달"
+            onPress={() => {
+              setDraftYear(currentYear);
+              setDraftMonth(currentMonth);
+              setJumpSeq((n) => n + 1);
+            }}
+          />
+        </View>
+
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <WheelColumn
+            key={"year-" + jumpSeq}
+            values={PICKER_YEARS}
+            selectedValue={draftYear}
+            formatItem={(y) => `${y}년`}
+            unitLabel={`${draftYear}년`}
+            prevLabel="이전 연도"
+            nextLabel="다음 연도"
+            onSelect={setDraftYear}
+          />
+          <WheelColumn
+            key={"month-" + jumpSeq}
+            values={PICKER_MONTHS}
+            selectedValue={draftMonth}
+            formatItem={(m) => `${m}월`}
+            unitLabel={`${draftMonth}월`}
+            prevLabel="이전 월 선택"
+            nextLabel="다음 월 선택"
+            onSelect={setDraftMonth}
+          />
+        </View>
+
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Btn full tone="outline" text="취소" onPress={onCancel} />
+          <Btn
+            full
+            chosen
+            text="이동"
+            onPress={() => onConfirm(draftYear, draftMonth)}
+          />
+        </View>
+      </Animated.View>
+    </View>
+  );
 }
 
 export const s = StyleSheet.create({

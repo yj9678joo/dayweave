@@ -17,22 +17,55 @@ import {
 export type Appointment = { id: string; day: string; title: string };
 export type SharedEntry = { id: string; body: Entry };
 
+export function buildCalendarGridDays(month: string) {
+  const monthDays = dates(month);
+  const firstDow = new Date(monthDays[0] + "T12:00:00").getDay();
+  const leading = Array.from({ length: firstDow }, (_, i) =>
+    offset(monthDays[0], -(firstDow - i)),
+  );
+  const totalSoFar = leading.length + monthDays.length;
+  const trailingCount = (7 - (totalSoFar % 7)) % 7;
+  const lastDay = monthDays[monthDays.length - 1];
+  const trailing = Array.from({ length: trailingCount }, (_, i) =>
+    offset(lastDay, i + 1),
+  );
+  const all = [...leading, ...monthDays, ...trailing];
+  const weeks: { date: string; inMonth: boolean }[][] = [];
+  for (let i = 0; i < all.length; i += 7) {
+    weeks.push(
+      all.slice(i, i + 7).map((d) => ({
+        date: d,
+        inMonth: d.slice(0, 7) === month,
+      })),
+    );
+  }
+  return {
+    monthDays,
+    weeks,
+    rangeStart: all[0],
+    rangeEnd: all[all.length - 1],
+  };
+}
+
 export function usePairMonthData(
   owner: string,
-  month: string,
+  rangeStart: string,
+  rangeEnd: string,
   online: boolean,
   enabled: boolean,
 ) {
   const activeQuery = !!backend && owner !== "local" && online && enabled;
-  const queryKey = `${owner}:${month}`;
+  const queryKey = `${owner}:${rangeStart}:${rangeEnd}`;
   const [snapshot, setSnapshot] = useState<{
     key: string;
+    loaded: boolean;
     peer: string;
     shared: SharedEntry[];
     appointments: Appointment[];
     error: string;
   }>({
     key: "",
+    loaded: false,
     peer: "",
     shared: [],
     appointments: [],
@@ -43,9 +76,6 @@ export function usePairMonthData(
   const refresh = useCallback(
     async (active: () => boolean = () => aliveRef.current) => {
       if (!backend || owner === "local" || !online || !enabled) return;
-      const monthDays = dates(month);
-      const firstDay = monthDays[0];
-      const lastDay = monthDays[monthDays.length - 1];
       try {
         const result = await Promise.all([
           backend
@@ -57,14 +87,15 @@ export function usePairMonthData(
           backend
             .from("appointments")
             .select("id,day,title")
-            .gte("day", firstDay)
-            .lte("day", lastDay),
+            .gte("day", rangeStart)
+            .lte("day", rangeEnd),
         ]);
         if (!active()) return;
         const problem = result.find((v) => v.error)?.error;
         if (problem) throw problem;
         setSnapshot({
           key: queryKey,
+          loaded: true,
           peer: result[0].data?.peer ?? "",
           shared: result[1].data ?? [],
           appointments: result[2].data ?? [],
@@ -74,6 +105,7 @@ export function usePairMonthData(
         if (active()) {
           setSnapshot({
             key: queryKey,
+            loaded: true,
             peer: "",
             shared: [],
             appointments: [],
@@ -82,7 +114,7 @@ export function usePairMonthData(
         }
       }
     },
-    [owner, month, online, enabled, queryKey],
+    [owner, rangeStart, rangeEnd, online, enabled, queryKey],
   );
 
   useEffect(() => {
@@ -107,6 +139,8 @@ export function usePairMonthData(
 
   const valid = activeQuery && snapshot.key === queryKey;
   return {
+    loading: activeQuery && !valid,
+    loaded: valid && snapshot.loaded,
     peer: valid ? snapshot.peer : "",
     shared: valid ? snapshot.shared : [],
     appointments: valid ? snapshot.appointments : [],
@@ -115,14 +149,12 @@ export function usePairMonthData(
   };
 }
 
-function formatSharedTime(entry: Entry, day: string) {
+export function formatSharedTime(entry: Entry, day: string) {
   if (!entry.start) return "종일";
   if (!entry.end) return entry.start;
   const overnight = entry.end < entry.start;
   const carried =
-    overnight &&
-    !occurs(entry, day) &&
-    occurs(entry, offset(day, -1));
+    overnight && !occurs(entry, day) && occurs(entry, offset(day, -1));
   if (carried) return `전날 ${entry.start} – ${entry.end}`;
   return `${entry.start} – ${overnight ? "다음 날 " : ""}${entry.end}`;
 }
@@ -131,13 +163,17 @@ export function Pair({
   owner,
   date,
   online,
-  tab,
+  showPeer = true,
+  showJoint = true,
+  manageOnly = false,
   onSyncChange,
 }: {
   owner: string;
   date: string;
   online: boolean;
-  tab: string;
+  showPeer?: boolean;
+  showJoint?: boolean;
+  manageOnly?: boolean;
   onSyncChange?: () => void;
 }) {
   const [ticket, setTicket] = useState(""),
@@ -151,7 +187,7 @@ export function Pair({
 
   const refresh = useCallback(
     async (active: () => boolean = () => true) => {
-      if (!backend || !online) return;
+      if (!backend || owner === "local" || !online) return;
       const result = await Promise.all([
         backend
           .from("partners")
@@ -178,6 +214,7 @@ export function Pair({
   );
 
   useEffect(() => {
+    if (!backend || owner === "local" || !online) return;
     let mounted = true;
     const read = () => {
       refresh(() => mounted).catch((e) => {
@@ -190,7 +227,7 @@ export function Pair({
       mounted = false;
       clearInterval(t);
     };
-  }, [refresh]);
+  }, [refresh, owner, online]);
 
   const partnerItems = useMemo(
     () =>
@@ -201,7 +238,7 @@ export function Pair({
   );
 
   async function act(
-    fn: () => PromiseLike<{ error: any; data?: any }>,
+    fn: () => PromiseLike<{ error: unknown; data?: unknown }>,
     after?: (v: any) => void,
   ) {
     try {
@@ -215,7 +252,7 @@ export function Pair({
     }
   }
 
-  const activeWho = tab === "우리" ? "우리" : "상대";
+  const activeWho = showJoint ? "우리" : "너";
 
   if (!backend || owner === "local") {
     return (
@@ -226,9 +263,9 @@ export function Pair({
         </View>
         <Text style={s.sub}>계정을 연결하면 상대방을 초대할 수 있어요.</Text>
         <Text style={s.muted}>
-          {tab === "우리"
-            ? "현재는 이 기기에만 저장되는 로컬 모드예요. 계정 로그인 후 1:1 초대 코드로 연결하면 상대 공개 일정과 우리의 공동 약속을 함께 관리할 수 있어요."
-            : "현재는 이 기기에만 저장되는 로컬 모드예요. 계정 로그인 후 초대 코드를 연결하면 상대가 공개한 근무와 일정을 날짜별로 볼 수 있어요."}
+          현재는 이 기기에만 저장되는 로컬 모드예요. 계정 로그인 후 1:1 초대
+          코드로 연결하면 너(상대 공개 일정)와 우리(공동 약속)를 함께 볼 수
+          있어요.
         </Text>
       </View>
     );
@@ -243,8 +280,8 @@ export function Pair({
         </View>
         <Text style={s.sub}>공유 일정을 보려면 인터넷에 연결해 주세요.</Text>
         <Text style={s.muted}>
-          상대 일정과 공동 약속은 기기에 저장하지 않고 연결된 동안 최신 공개
-          범위로만 불러와요.
+          너와 우리 일정은 기기에 영구 저장하지 않고 온라인 상태에서 최신 공개
+          권한으로만 불러와요.
         </Text>
       </View>
     );
@@ -255,12 +292,11 @@ export function Pair({
       <View style={{ gap: 10 }}>
         <View style={s.rowBetween}>
           <View style={s.row}>
-            <Tag who={activeWho} />
-            <Text style={s.sub}>
-              {tab === "우리" ? "우리의 약속" : "상대 일정"}
-            </Text>
+            <Tag who="너" />
+            <Tag who="우리" />
+            <Text style={s.sub}>1:1 공유 연결</Text>
           </View>
-          <Text style={s.caption}>1:1 초대 연결</Text>
+          <Text style={s.caption}>미연결</Text>
         </View>
 
         {!!error && (
@@ -330,79 +366,61 @@ export function Pair({
   }
 
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: 12 }}>
       {!!error && (
         <View style={s.errorBox}>
           <Text style={s.errorText}>{error}</Text>
         </View>
       )}
 
-      {/* 1. 상대 공개 일정 목록 (상대 탭 · 우리 탭 공통) */}
-      <View style={{ gap: 8 }}>
-        <View style={s.rowBetween}>
-          <View style={s.row}>
-            <Tag who="상대" />
-            <Text style={s.sub}>상대 일정</Text>
+      {!manageOnly && showPeer && partnerItems.length > 0 && (
+        <View style={{ gap: 6 }}>
+          <View style={s.rowBetween}>
+            <View style={s.row}>
+              <Tag who="너" />
+              <Text style={s.sub}>상대 공개 일정</Text>
+            </View>
+            <Text style={[s.caption, { fontVariant: ["tabular-nums"] }]}>
+              {partnerItems.length}건
+            </Text>
           </View>
-          <Text style={[s.caption, { fontVariant: ["tabular-nums"] }]}>
-            {formatKoreanDay(date)} · {partnerItems.length}건
-          </Text>
-        </View>
-
-        {partnerItems.length > 0 ? (
           <View style={s.section}>
             {partnerItems.map((i, idx) => {
               const isBusyOnly =
                 i.body.visibility === "busy" || i.body.title === "바쁨";
-              const overnight =
-                !!i.body.start && !!i.body.end && i.body.end < i.body.start;
               return (
                 <View
                   key={i.id}
                   style={{
                     flexDirection: "row",
-                    paddingVertical: 12,
+                    paddingVertical: 11,
                     paddingHorizontal: 13,
                     gap: 10,
                     borderBottomWidth: idx < partnerItems.length - 1 ? 1 : 0,
                     borderBottomColor: c.border,
-                    backgroundColor: c.surface,
+                    backgroundColor: role.너.bg,
                   }}
                 >
                   <View
                     style={{
                       width: 3,
                       borderRadius: 2,
-                      backgroundColor: role.상대.color,
+                      backgroundColor: role.너.color,
                     }}
                   />
-                  <View style={{ flex: 1, gap: 5, minWidth: 0 }}>
+                  <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
                     <View style={s.rowBetween}>
-                      <View style={[s.row, { gap: 6 }]}>
-                        <Tag who="상대" />
-                        <Text style={s.caption}>
-                          {isBusyOnly ? "바쁨만 공개" : "상세 공개"}
-                        </Text>
-                      </View>
+                      <Tag who="너" />
                       <Text
                         style={[
                           s.caption,
-                          {
-                            fontWeight: "600",
-                            color: overnight ? role.상대.text : c.muted,
-                            fontVariant: ["tabular-nums"],
-                          },
+                          { fontVariant: ["tabular-nums"] },
                         ]}
                       >
                         {formatSharedTime(i.body, date)}
                       </Text>
                     </View>
-                    <Text
-                      style={[
-                        s.sub,
-                        isBusyOnly && { color: c.muted },
-                      ]}
-                    >
+                    <Text style={[s.sub, isBusyOnly && { color: c.muted }]}>
                       {i.body.title}
                     </Text>
                   </View>
@@ -410,177 +428,130 @@ export function Pair({
               );
             })}
           </View>
-        ) : (
-          <View style={s.emptyBox}>
-            <Text style={s.body}>선택한 날에 공개된 상대 일정이 없어요.</Text>
-            <Text style={s.muted}>
-              상대가 바쁨만 또는 상세 공개로 지정한 근무와 일정만 표시돼요.
-            </Text>
-          </View>
-        )}
-      </View>
+        </View>
+      )}
 
-      {/* 2. 우리 탭 전용: 공동 약속 목록 및 추가·수정 영역 */}
-      {tab === "우리" && (
-        <View style={{ gap: 8 }}>
-          <View style={s.rowBetween}>
-            <View style={s.row}>
-              <Tag who="우리" />
-              <Text style={s.sub}>우리의 약속</Text>
-            </View>
-            <Text style={[s.caption, { fontVariant: ["tabular-nums"] }]}>
-              함께 관리 · {events.length}건
-            </Text>
-          </View>
-
-          <View style={s.section}>
-            {events.length > 0 ? (
-              events.map((i) => {
-                const isTarget = editing === i.id;
-                return (
+      {showJoint && (
+        <View style={s.section}>
+          {!manageOnly &&
+            events.map((i) => {
+              const isTarget = editing === i.id;
+              return (
+                <View
+                  key={i.id}
+                  style={{
+                    flexDirection: "row",
+                    paddingVertical: 11,
+                    paddingHorizontal: 13,
+                    gap: 10,
+                    borderBottomWidth: 1,
+                    borderBottomColor: c.border,
+                    backgroundColor: isTarget ? role.우리.bg : c.surface,
+                  }}
+                >
                   <View
-                    key={i.id}
                     style={{
-                      flexDirection: "row",
-                      paddingVertical: 12,
-                      paddingHorizontal: 13,
-                      gap: 10,
-                      borderBottomWidth: 1,
-                      borderBottomColor: c.border,
-                      backgroundColor: isTarget ? role.우리.bg : c.surface,
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: 3,
-                        borderRadius: 2,
-                        backgroundColor: role.우리.color,
-                      }}
-                    />
-                    <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
-                      <View style={s.rowBetween}>
-                        <View style={[s.row, { gap: 6 }]}>
-                          <Tag who="우리" />
-                          <Text style={s.caption}>
-                            {isTarget ? "수정 중" : "공동 약속"}
-                          </Text>
-                        </View>
-                        <Text
-                          style={[
-                            s.caption,
-                            { fontVariant: ["tabular-nums"] },
-                          ]}
-                        >
-                          종일 · 공유
-                        </Text>
-                      </View>
-                      <Text style={s.sub}>{i.title}</Text>
-                      <View style={[s.row, { gap: 6 }]}>
-                        <Btn
-                          compact
-                          tone="outline"
-                          text="수정"
-                          onPress={() => {
-                            setEditing(i.id);
-                            setName(i.title);
-                          }}
-                        />
-                        <Btn
-                          compact
-                          tone="danger"
-                          text="삭제"
-                          onPress={() =>
-                            act(() =>
-                              backend!
-                                .from("appointments")
-                                .delete()
-                                .eq("id", i.id),
-                            )
-                          }
-                        />
-                      </View>
-                    </View>
-                  </View>
-                );
-              })
-            ) : (
-              <View
-                style={{
-                  paddingVertical: 14,
-                  paddingHorizontal: 14,
-                  borderBottomWidth: 1,
-                  borderBottomColor: c.border,
-                  gap: 4,
-                }}
-              >
-                <Text style={s.body}>함께 잡은 약속이 아직 없어요.</Text>
-                <Text style={s.muted}>
-                  쉬는 날이 겹치면 아래에서 두 사람의 공동 약속을 추가해 보세요.
-                </Text>
-              </View>
-            )}
-
-            <View
-              style={{
-                padding: 13,
-                gap: 10,
-                backgroundColor: editing ? role.우리.bg : c.paper,
-              }}
-            >
-              <Field
-                label="공동 약속 이름"
-                hint={editing ? "선택한 약속 수정" : formatKoreanDay(date)}
-                placeholder="예: 저녁 식사, 영화 관람"
-                value={name}
-                onChangeText={setName}
-              />
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {!!editing && (
-                  <Btn
-                    tone="outline"
-                    text="수정 취소"
-                    onPress={() => {
-                      setEditing("");
-                      setName("");
+                      width: 3,
+                      borderRadius: 2,
+                      backgroundColor: role.우리.color,
                     }}
                   />
-                )}
+                  <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
+                    <View style={s.rowBetween}>
+                      <Tag who="우리" />
+                      <Text style={s.caption}>
+                        {isTarget ? "수정 중" : "종일 · 공동 약속"}
+                      </Text>
+                    </View>
+                    <Text style={s.sub}>{i.title}</Text>
+                    <View style={[s.row, { gap: 6 }]}>
+                      <Btn
+                        compact
+                        tone="outline"
+                        text="수정"
+                        onPress={() => {
+                          setEditing(i.id);
+                          setName(i.title);
+                        }}
+                      />
+                      <Btn
+                        compact
+                        tone="danger"
+                        text="삭제"
+                        onPress={() =>
+                          act(() =>
+                            backend!
+                              .from("appointments")
+                              .delete()
+                              .eq("id", i.id),
+                          )
+                        }
+                      />
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
+
+          <View
+            style={{
+              padding: 12,
+              gap: 9,
+              backgroundColor: editing ? role.우리.bg : c.paper,
+            }}
+          >
+            <Field
+              label="공동 약속 이름"
+              hint={editing ? "선택한 약속 수정" : formatKoreanDay(date)}
+              placeholder="예: 저녁 식사, 영화 관람"
+              value={name}
+              onChangeText={setName}
+            />
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {!!editing && (
                 <Btn
-                  full
-                  chosen
-                  color={role.우리.color}
-                  disabled={!name.trim()}
-                  text={editing ? "약속 수정 저장" : "공동 약속 추가"}
-                  onPress={() =>
-                    act(
-                      () =>
-                        editing
-                          ? backend!
-                              .from("appointments")
-                              .update({ title: name.trim(), day: date })
-                              .eq("id", editing)
-                          : backend!
-                              .from("appointments")
-                              .insert({
-                                a: owner,
-                                b: peer,
-                                title: name.trim(),
-                                day: date,
-                              }),
-                      () => {
-                        setName("");
-                        setEditing("");
-                      },
-                    )
-                  }
+                  tone="outline"
+                  text="수정 취소"
+                  onPress={() => {
+                    setEditing("");
+                    setName("");
+                  }}
                 />
-              </View>
+              )}
+              <Btn
+                full
+                chosen
+                color={role.우리.color}
+                disabled={!name.trim()}
+                text={editing ? "약속 수정 저장" : "공동 약속 추가"}
+                onPress={() =>
+                  act(
+                    () =>
+                      editing
+                        ? backend!
+                            .from("appointments")
+                            .update({ title: name.trim(), day: date })
+                            .eq("id", editing)
+                        : backend!
+                            .from("appointments")
+                            .insert({
+                              a: owner,
+                              b: peer,
+                              title: name.trim(),
+                              day: date,
+                            }),
+                    () => {
+                      setName("");
+                      setEditing("");
+                    },
+                  )
+                }
+              />
             </View>
           </View>
         </View>
       )}
 
-      {/* 하단 연결 관리 영역 */}
       <View
         style={[
           s.rowBetween,

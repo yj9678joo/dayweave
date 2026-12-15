@@ -3,7 +3,9 @@ export type Kind =
 export type Entry = {
   kind: Kind;
   date: string;
+  endDate?: string;
   title: string;
+  location?: string;
   start: string;
   end: string;
   repeat: "none" | "daily" | "weekly" | "monthly";
@@ -56,10 +58,20 @@ export function occurs(entry: Pick<Entry, "date" | "repeat">, day: string) {
     (Date.parse(day) - Date.parse(entry.date)) % 604800000 === 0
   );
 }
+export function isSpanActiveOn(e: Entry, day: string) {
+  return (
+    e.repeat === "none" &&
+    !!e.endDate &&
+    e.endDate >= e.date &&
+    day >= e.date &&
+    day <= e.endDate
+  );
+}
 export function visibleOn(e: Entry, day: string) {
   return (
     e.kind !== "code" &&
-    (occurs(e, day) ||
+    (isSpanActiveOn(e, day) ||
+      occurs(e, day) ||
       (!!e.start && !!e.end && e.end < e.start && occurs(e, offset(day, -1))))
   );
 }
@@ -71,6 +83,16 @@ export function validate(e: Entry) {
     +e.date.slice(5, 7) > 12
   )
     throw Error("날짜를 확인해 주세요.");
+  if (e.endDate) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(e.endDate) ||
+      !dates(e.endDate.slice(0, 7)).includes(e.endDate) ||
+      +e.endDate.slice(5, 7) < 1 ||
+      +e.endDate.slice(5, 7) > 12 ||
+      e.endDate < e.date
+    )
+      throw Error("종료 날짜를 확인해 주세요.");
+  }
   if (!e.title.trim()) throw Error("이름을 입력해 주세요.");
   const time = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (
