@@ -304,7 +304,7 @@ export function BottomSheet({
 
 /**
  * LateralDrawer: Left-edge anchored full-height drawer sliding horizontally in/out,
- * width fixed to exactly 30% of the app viewport (including desktop portrait frame).
+ * width fixed to exactly 80% of the app viewport (including desktop portrait frame).
  */
 export function LateralDrawer({
   open,
@@ -359,7 +359,7 @@ export function LateralDrawer({
   const visible = open || !hidden;
   if (!visible) return null;
 
-  const drawerPx = Math.ceil(viewportW * 0.3);
+  const drawerPx = Math.ceil(viewportW * 0.8);
   const translateX = progress.interpolate({
     inputRange: [0, 1],
     outputRange: [-drawerPx, 0],
@@ -406,7 +406,7 @@ export function LateralDrawer({
             left: 0,
             top: 0,
             bottom: 0,
-            width: "30%",
+            width: "80%",
             height: "100%",
             backgroundColor: c.surface,
             borderRightWidth: 1,

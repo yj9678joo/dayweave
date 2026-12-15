@@ -1905,10 +1905,11 @@ function Calendar({ owner }: { owner: string }) {
         </View>
       )}
 
-      {/* 좌측 에지 고정 30% 전체 높이 슬라이드 인/아웃 드로어 (체크박스 3개 + 근무표 첨부 1개만 유지) */}
+      {/* 좌측 에지 고정 80% 전체 높이 슬라이드 인/아웃 드로어 (체크박스 3개 + 근무표 첨부 1개만 유지) */}
       <LateralDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)}>
         <View style={{ gap: 6 }}>
           {(["나", "너", "우리"] as const).map((key) => {
+            const drawerLabel = key === "너" ? "상대" : key;
             const checked = filters[key];
             const enabledCount =
               (filters.나 ? 1 : 0) +
@@ -1921,7 +1922,7 @@ function Calendar({ owner }: { owner: string }) {
               <Pressable
                 key={key}
                 accessibilityRole="checkbox"
-                accessibilityLabel={`${key} 표시`}
+                accessibilityLabel={`${drawerLabel} 표시`}
                 accessibilityState={{ checked, disabled: locked }}
                 aria-checked={checked}
                 aria-disabled={locked}
@@ -1972,7 +1973,7 @@ function Calendar({ owner }: { owner: string }) {
                     color: c.ink,
                   }}
                 >
-                  {key}
+                  {drawerLabel}
                 </Text>
               </Pressable>
             );
