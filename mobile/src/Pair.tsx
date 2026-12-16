@@ -1,99 +1,247 @@
-import { useState, useEffect, useCallback } from "react";
-import { View, Text, Alert } from "react-native";
+import { useState, useEffect, useRef } from "react";
+import { View, Text, Alert, Pressable } from "react-native";
 import { backend } from "./backend";
-import { Btn, Field, Tag, role, s, message } from "./ui";
+import { Btn, Field, Tag, role, s, message, type RoleKey } from "./ui";
 import { visibleOn, type Entry } from "./domain";
-type Appointment = { id: string; day: string; title: string };
+import {
+  createPartnerAuthority,
+  isPartnerDetailEditable,
+  previewVisibleOn,
+  visiblePreviewsForPartnerSnapshot,
+  type PartnerAccessSnapshot,
+  type PartnerAuthority,
+  type SessionPreview,
+  type SharedAppointmentRow,
+} from "./eventDraft";
+import { PreviewCard } from "./PreviewCard";
+
+type Appointment = SharedAppointmentRow;
+
 export function Pair({
   owner,
   date,
   online,
   tab,
+  authority,
+  previews = [],
+  refreshToken = 0,
+  onOpenCreate,
+  onEditPartnerItem,
+  onEditAppointment,
+  onEditPreview,
+  onDeletePreview,
+  onPeerChange,
+  onPartnerSnapshot,
 }: {
   owner: string;
   date: string;
   online: boolean;
-  tab: string;
+  tab: RoleKey;
+  authority?: PartnerAuthority;
+  previews?: SessionPreview[];
+  refreshToken?: number;
+  onOpenCreate?: (target: RoleKey) => void;
+  onEditPartnerItem?: (
+    item: { id: string; body: Entry },
+    peerId: string,
+  ) => void;
+  onEditAppointment?: (appt: Appointment) => void;
+  onEditPreview?: (preview: SessionPreview) => void;
+  onDeletePreview?: (previewId: string) => void;
+  onPeerChange?: (peer: string) => void;
+  onPartnerSnapshot?: (snapshot: PartnerAccessSnapshot) => void;
 }) {
+  const [fallbackAuthority] = useState(() =>
+    createPartnerAuthority(owner, () => backend),
+  );
+  const activeAuthority = authority ?? fallbackAuthority;
+  const [authState, setAuthState] = useState(() => activeAuthority.getState());
   const [ticket, setTicket] = useState(""),
     [invite, setInvite] = useState(""),
-    [peer, setPeer] = useState(""),
     [name, setName] = useState(""),
     [editing, setEditing] = useState("");
-  const [shared, setShared] = useState<{ id: string; body: Entry }[]>([]),
-    [events, setEvents] = useState<Appointment[]>([]),
-    [error, setError] = useState("");
-  const refresh = useCallback(
-    async (active: () => boolean = () => true) => {
-      if (!backend || !online) return;
-      const result = await Promise.all([
-        backend
-          .from("partners")
-          .select("peer")
-          .eq("member", owner)
-          .maybeSingle(),
-        backend.rpc("shared_schedule"),
-        backend.from("appointments").select("id,day,title").eq("day", date),
-      ]);
-      if (!active()) return;
-      const problem = result.find((v) => v.error)?.error;
-      if (problem) {
-        setShared([]);
-        setEvents([]);
-        setPeer("");
-        throw problem;
-      }
-      setPeer(result[0].data?.peer ?? "");
-      setShared(result[1].data ?? []);
-      setEvents(result[2].data ?? []);
-      setError("");
-    },
-    [owner, date, online],
-  );
+  const viewTokenRef = useRef<symbol | null>(null);
+  const callbacksRef = useRef({ onPeerChange, onPartnerSnapshot });
+
   useEffect(() => {
-    let mounted = true;
+    callbacksRef.current = { onPeerChange, onPartnerSnapshot };
+  }, [onPeerChange, onPartnerSnapshot]);
+
+  const snapshot: PartnerAccessSnapshot =
+    !backend || owner === "local"
+      ? { loaded: true, suspended: false, peerId: "", shared: [] }
+      : authState.snapshot;
+  const loaded = snapshot.loaded;
+  const suspended = Boolean(snapshot.suspended);
+  const peer = suspended ? "" : snapshot.peerId;
+  const shared = !suspended && peer ? snapshot.shared : [];
+  const events =
+    !suspended && peer && authState.appointmentsDate === date
+      ? authState.appointments
+      : [];
+  const error =
+    suspended || authState.appointmentsDate === date ? authState.uiError : "";
+
+  const effectivePreviews = visiblePreviewsForPartnerSnapshot(
+    previews,
+    snapshot,
+  );
+
+  const editableSharedIds = new Set(
+    shared
+      .filter((item) => isPartnerDetailEditable(item.body))
+      .map((item) => item.id),
+  );
+
+  const visiblePreviews = effectivePreviews.filter(
+    (p) =>
+      previewVisibleOn(p, date) &&
+      (tab === "상대"
+        ? p.draft.target === "상대"
+        : p.draft.target === "상대" || p.draft.target === "우리"),
+  );
+  const overlaidPartnerIds = new Set(
+    effectivePreviews
+      .filter(
+        (p) =>
+          p.originSource === "partner" &&
+          p.originId &&
+          p.draft.target === "상대" &&
+          (!loaded || editableSharedIds.has(p.originId)),
+      )
+      .map((p) => p.originId!),
+  );
+  const overlaidAppointmentIds = new Set(
+    effectivePreviews
+      .filter(
+        (p) =>
+          p.originSource === "appointment" &&
+          p.originId &&
+          p.draft.target === "우리",
+      )
+      .map((p) => p.originId!),
+  );
+
+  useEffect(() => {
+    const token = activeAuthority.attachView(date);
+    viewTokenRef.current = token;
+    let prevSnapshot = activeAuthority.getSnapshot();
+
+    const unsubscribe = activeAuthority.subscribe((next) => {
+      if (viewTokenRef.current !== token) return;
+      setAuthState(next);
+      if (!next.snapshot.peerId && !next.snapshot.suspended) {
+        setEditing("");
+        setName("");
+      }
+      if (next.snapshot !== prevSnapshot) {
+        prevSnapshot = next.snapshot;
+        callbacksRef.current.onPeerChange?.(next.snapshot.peerId);
+        callbacksRef.current.onPartnerSnapshot?.(next.snapshot);
+      }
+    });
+
     const read = () => {
-      refresh(() => mounted).catch((e) => {
-        if (mounted) setError(message(e));
-      });
+      if (!backend || owner === "local" || !online) return;
+      void activeAuthority.refresh({ date, viewToken: token, online });
     };
     read();
     const t = setInterval(read, 10000);
     return () => {
-      mounted = false;
+      if (viewTokenRef.current === token) {
+        viewTokenRef.current = null;
+      }
       clearInterval(t);
+      unsubscribe();
+      activeAuthority.detachView(token);
     };
-  }, [refresh]);
-  async function act(
-    fn: () => PromiseLike<{ error: any; data?: any }>,
+  }, [activeAuthority, owner, date, online, refreshToken]);
+
+  async function act<T = unknown>(
+    fn: () => PromiseLike<{ error: unknown; data?: T | null }>,
     after?: (v: any) => void,
+    options?: { unlink?: boolean },
   ) {
-    try {
-      const r = await fn();
-      if (r.error) throw r.error;
-      after?.(r.data);
-      await refresh();
-    } catch (e) {
-      Alert.alert("공유 일정", message(e));
+    const token = viewTokenRef.current ?? undefined;
+    const outcome = await activeAuthority.runAction(fn, {
+      date,
+      viewToken: token,
+      unlink: options?.unlink,
+      onSuccess: after,
+    });
+    if (!outcome.ok && (!token || viewTokenRef.current === token)) {
+      Alert.alert("공유 일정", message(outcome.error));
     }
   }
-  if (!backend || owner === "local")
+
+  const previewSection =
+    visiblePreviews.length > 0 && onEditPreview && onDeletePreview ? (
+      <>
+        {visiblePreviews.map((p) => (
+          <PreviewCard
+            key={p.previewId}
+            preview={p}
+            onEdit={onEditPreview}
+            onRemove={onDeletePreview}
+          />
+        ))}
+      </>
+    ) : null;
+
+  const createAction = onOpenCreate ? (
+    <View style={s.row}>
+      <Btn
+        text={tab === "우리" ? "+ 우리 일정 만들기" : "+ 상대 일정 만들기"}
+        chosen
+        color={role[tab].color}
+        onPress={() => onOpenCreate(tab)}
+      />
+    </View>
+  ) : null;
+
+  if (!backend || owner === "local") {
     return (
-      <Text style={s.muted}>계정을 연결하면 상대방을 초대할 수 있어요.</Text>
+      <View style={{ gap: 10 }}>
+        {previewSection}
+        {createAction}
+        <Text style={s.muted}>계정을 연결하면 상대방을 초대할 수 있어요.</Text>
+      </View>
     );
-  if (!online) return <Text>공유 일정을 보려면 인터넷에 연결해 주세요.</Text>;
+  }
+
+  if (!online) {
+    return (
+      <View style={{ gap: 10 }}>
+        {previewSection}
+        {createAction}
+        <Text>공유 일정을 보려면 인터넷에 연결해 주세요.</Text>
+      </View>
+    );
+  }
+
   return (
     <View style={s.card}>
-      <Text
-        style={[
-          s.sub,
-          { color: tab === "우리" ? role.우리.color : role.상대.color },
-        ]}
-      >
-        {tab === "우리" ? "우리의 약속" : "상대 일정"}
-      </Text>
+      <View style={[s.row, { justifyContent: "space-between" }]}>
+        <Text
+          style={[
+            s.sub,
+            { color: tab === "우리" ? role.우리.color : role.상대.color },
+          ]}
+        >
+          {tab === "우리" ? "우리의 약속" : "상대 일정"}
+        </Text>
+        {onOpenCreate && (
+          <Btn
+            text="+ 일정 만들기"
+            chosen
+            color={role[tab].color}
+            onPress={() => onOpenCreate(tab)}
+          />
+        )}
+      </View>
       {!!error && <Text>{error}</Text>}
-      {!peer ? (
+      {previewSection}
+      {suspended ? null : !peer ? (
         <>
           <Btn
             text="초대 코드 만들기"
@@ -116,63 +264,119 @@ export function Pair({
       ) : (
         <>
           {shared
-            .filter((i) => visibleOn({ ...i.body, kind: "event" }, date))
-            .map((i) => (
-              <View
-                key={i.id}
-                style={[
-                  s.card,
-                  {
-                    borderLeftWidth: 4,
-                    borderLeftColor: role.상대.color,
-                    backgroundColor: role.상대.bg,
-                  },
-                ]}
-              >
-                <View style={s.row}>
-                  <Tag who="상대" />
-                  <Text style={s.sub}>{i.body.title}</Text>
-                </View>
-                <Text style={s.muted}>{i.body.start || "종일"}</Text>
-              </View>
-            ))}
-          {tab === "우리" && (
-            <>
-              {events.map((i) => (
-                <View
+            .filter(
+              (i) =>
+                !overlaidPartnerIds.has(i.id) &&
+                visibleOn({ ...i.body, kind: "event" }, date),
+            )
+            .map((i) => {
+              const editable = isPartnerDetailEditable(i.body);
+              const timeLabel = i.body.start
+                ? i.body.end
+                  ? `${i.body.start} – ${i.body.end < i.body.start ? "다음 날 " : ""}${i.body.end}`
+                  : i.body.start
+                : "종일";
+              if (!editable) {
+                return (
+                  <View
+                    key={i.id}
+                    style={[
+                      s.card,
+                      {
+                        borderLeftWidth: 4,
+                        borderLeftColor: role.상대.color,
+                        backgroundColor: role.상대.bg,
+                      },
+                    ]}
+                  >
+                    <View style={s.row}>
+                      <Tag who="상대" />
+                      <Text style={s.sub}>{i.body.title}</Text>
+                    </View>
+                    <Text style={s.muted}>{timeLabel} · 바쁨만 공개</Text>
+                  </View>
+                );
+              }
+              return (
+                <Pressable
                   key={i.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`상대 일정 ${i.body.title} 편집`}
+                  onPress={() => onEditPartnerItem?.(i, peer)}
                   style={[
                     s.card,
                     {
                       borderLeftWidth: 4,
-                      borderLeftColor: role.우리.color,
-                      backgroundColor: role.우리.bg,
+                      borderLeftColor: role.상대.color,
+                      backgroundColor: role.상대.bg,
                     },
                   ]}
                 >
-                  <View style={s.row}>
-                    <Tag who="우리" />
-                    <Text style={s.sub}>{i.title}</Text>
-                  </View>
-                  <View style={s.row}>
-                    <Btn
-                      text="수정"
-                      onPress={() => {
-                        setEditing(i.id);
-                        setName(i.title);
+                  <View style={[s.row, { justifyContent: "space-between" }]}>
+                    <View style={s.row}>
+                      <Tag who="상대" />
+                      <Text style={s.sub}>{i.body.title}</Text>
+                    </View>
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "600",
+                        color: "#a86e10",
                       }}
-                    />
-                    <Btn
-                      text="삭제"
-                      onPress={() =>
-                        act(() =>
-                          backend!.from("appointments").delete().eq("id", i.id),
-                        )
-                      }
-                    />
+                    >
+                      탭하여 편집 ›
+                    </Text>
                   </View>
-                </View>
-              ))}
+                  <Text style={s.muted}>{timeLabel}</Text>
+                </Pressable>
+              );
+            })}
+          {tab === "우리" && (
+            <>
+              {events
+                .filter((i) => !overlaidAppointmentIds.has(i.id))
+                .map((i) => (
+                  <View
+                    key={i.id}
+                    style={[
+                      s.card,
+                      {
+                        borderLeftWidth: 4,
+                        borderLeftColor: role.우리.color,
+                        backgroundColor: role.우리.bg,
+                      },
+                    ]}
+                  >
+                    <View style={s.row}>
+                      <Tag who="우리" />
+                      <Text style={s.sub}>{i.title}</Text>
+                    </View>
+                    <View style={s.row}>
+                      <Btn
+                        text="수정"
+                        onPress={() => {
+                          if (onEditAppointment) {
+                            onEditAppointment(i);
+                          } else {
+                            setEditing(i.id);
+                            setName(i.title);
+                          }
+                        }}
+                      />
+                      <Btn
+                        text="삭제"
+                        onPress={() =>
+                          act(() =>
+                            backend!
+                              .from("appointments")
+                              .delete()
+                              .eq("id", i.id),
+                          )
+                        }
+                      />
+                    </View>
+                  </View>
+                ))}
               <Field
                 label="공동 약속 이름"
                 value={name}
@@ -219,6 +423,7 @@ export function Pair({
                     act(
                       () => backend!.rpc("leave_pair"),
                       () => setInvite(""),
+                      { unlink: true },
                     ),
                 },
               ])
