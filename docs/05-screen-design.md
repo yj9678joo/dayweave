@@ -17,7 +17,7 @@
 | [SCR-02](#scr-02) | 메인 캘린더 및 일간 목록 | [`app/index.tsx`](../mobile/src/app/index.tsx) (`Calendar`) | 로그인 완료(`owner = UUID`) 또는 기기 전용(`owner = "local"`) | [API-02](03-api-spec.md#api-02), [SQLite](04-erd.md#local), [로컬 알림](../mobile/src/reminders.ts) | [WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) |
 | [SCR-03](#scr-03) | 계정 및 동기화 패널 | [`app/index.tsx`](../mobile/src/app/index.tsx) (`settings`) | 상단 헤더의 `계정` 버튼 토글 | [API-01](03-api-spec.md#api-01) · [02](03-api-spec.md#api-02) · [07](03-api-spec.md#api-07) | [WBS 03](02-development-roadmap.md#wbs-03) · [10](02-development-roadmap.md#wbs-10) |
 | [SCR-04](#scr-04) | 동기화 충돌 해결 카드 | [`app/index.tsx`](../mobile/src/app/index.tsx) (`conflicts`) | SQLite `conflicts` 테이블에 1건 이상 존재 시 자동 노출 | [API-02](03-api-spec.md#api-02), [SQLite `conflicts`](04-erd.md#local) | [WBS 05](02-development-roadmap.md#wbs-05) |
-| [SCR-05](#scr-05) | 기록 편집 화면 | [`Editor.tsx`](../mobile/src/Editor.tsx) | `+ 일정 만들기`, `코드 추가`, 기존 카드 `편집` 탭 | [API-02](03-api-spec.md#api-02), [Entry 본문](04-erd.md#entry), 로컬 알림 | [WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) |
+| [SCR-05](#scr-05) | 기록 편집 화면 | [`Editor.tsx`](../mobile/src/Editor.tsx) | `+ 추가`에서 유형 선택, 기존 카드 `편집` 탭 | [API-02](03-api-spec.md#api-02), [Entry 본문](04-erd.md#entry), 로컬 알림 | [WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) |
 | [SCR-06](#scr-06) | 월간 근무표 등록 화면 | [`Roster.tsx`](../mobile/src/Roster.tsx), [`rosterRows.ts`](../mobile/src/rosterRows.ts) | `나` 탭의 `근무표 등록` 탭 | [API-02](03-api-spec.md#api-02), 기기 CSV 파싱 | [WBS 08](02-development-roadmap.md#wbs-08) |
 | [SCR-07](#scr-07) | 사진 근무표 영역 지정 패널 | [`PhotoRows.tsx`](../mobile/src/PhotoRows.tsx) | `SCR-06`에서 `사진에서 근무 읽기`로 이미지 선택 완료 시 | [API-06](03-api-spec.md#api-06), 기기 이미지 크롭 | [WBS 09](02-development-roadmap.md#wbs-09) · [10](02-development-roadmap.md#wbs-10) |
 | [SCR-08](#scr-08) | 상대 일정 및 공동 약속 패널 | [`Pair.tsx`](../mobile/src/Pair.tsx) | `SCR-02`에서 `상대` 또는 `우리` 탭 선택 | [API-03](03-api-spec.md#api-03) · [04](03-api-spec.md#api-04) · [05](03-api-spec.md#api-05) | [WBS 07](02-development-roadmap.md#wbs-07) |
@@ -33,7 +33,7 @@ flowchart TD
     SCR03 -- "로그아웃 · 계정 삭제 완료" --> SCR01
     SCR02 -. "버전 불일치 감지 시 자동 표시" .-> SCR04["SCR-04 동기화 충돌 해결 카드 (상단 카드)"]
 
-    SCR02 -- "'+ 일정 만들기' · '코드 추가' · '편집'" --> SCR05["SCR-05 기록 편집 (전체 화면 모달)"]
+    SCR02 -- "'+ 추가' → 유형 선택 · '편집'" --> SCR05["SCR-05 기록 편집 (전체 화면 모달)"]
     SCR05 -- "'저장' 또는 '취소'" --> SCR02
 
     SCR02 -- "'나' 탭 → '근무표 등록'" --> SCR06["SCR-06 월간 근무표 등록 (본문 전환)"]
@@ -134,7 +134,7 @@ flowchart TD
 | | 22:00 – 다음 날 07:00                | |
 | | [편집] [삭제]                        | |
 | +--------------------------------------+ |
-| [+ 일정 만들기] [근무표 등록] [코드 추가]  |
+| [+ 추가] [근무표 등록]                    |
 | +--------------------------------------+ |
 | | N  (등록된 근무 코드 사전)           | |
 | | 22:00 – 다음 날 07:00                | |
@@ -170,7 +170,7 @@ flowchart TD
 |---|---|---|---|
 | 월간 달력 내 일정 점(`●`) | 표시 | 숨김 | 표시 |
 | 선택일의 내 일정·투두·디데이·하루 기록 카드 | 표시 (편집·삭제 가능) | 숨김 | 표시 (편집·삭제 가능) |
-| 개인 작성 액션 (`+ 일정 만들기` · `근무표 등록` · `코드 추가`) | 표시 | 숨김 | 숨김 |
+| 개인 작성 액션 (`+ 추가` · `근무표 등록`) | 표시 | 숨김 | 숨김 |
 | 내 근무 코드 사전 카드 목록 (`kind === "code"`) | 하단에 표시 | 숨김 | 숨김 |
 | [SCR-08](#scr-08) 초대·연결 및 상대 공개 일정 목록 | 숨김 | 표시 | 표시 (내 일정 바로 아래에 배치) |
 | [SCR-08](#scr-08) 공동 약속 목록 및 추가·수정·삭제 | 숨김 | 숨김 | 표시 |
@@ -210,7 +210,9 @@ flowchart TD
 <a id="scr-05"></a>
 ## SCR-05 · 기록 편집 화면
 
-달력 위에 전체 화면 모달로 열린다. 개인 기록은 상단에서 기록 유형을 선택할 수 있다.
+달력 위에 전체 화면 모달로 열린다. 나 탭에서 `+ 추가`를 누르면 하단 시트에서 일정·근무·투두·디데이·하루 기록·근무 코드를 선택한다. 선택한 날짜로 편집기를 열며, 편집기에서는 기록 유형을 바꾸지 않는다.
+
+웹의 `/`는 같은 캘린더를 표시하고 개인 기록을 현재 브라우저의 로컬 저장소에 보관한다. 계정 연결, 동기화, 기기 알림, 근무표 파일 등록은 앱에서 지원한다. `/editor-preview`는 실제 저장 없이 일정 편집기를 확인하는 별도 경로다.
 
 ### 일정 전용 편집 흐름 (WBS 04·06·07)
 
@@ -361,7 +363,7 @@ flowchart TD
 | [SCR-05](#scr-05) | 오류 Alert | `"저장"` | `"날짜를 확인해 주세요."` / `"이름을 입력해 주세요."` / `"시작·종료 시간을 HH:MM으로 입력해 주세요."` / `"같은 기록이 있습니다."` | 편집 화면을 닫지 않고 입력값 유지 |
 | [SCR-05](#scr-05) | 오류 Alert | `"알림"` | 기기 알림 권한·예약 중 예외 메시지 | 기록 저장은 유지되며 기기 알림 설정 확인 |
 | [SCR-06](#scr-06) | 오류 Alert | `"CSV"` / `"양식 확인"` | `"1MB 이하 CSV를 선택해 주세요."` / `"줄바꿈이 포함된 셀을 읽을 수 없습니다."` / `"날짜 열을 확인하세요."` / `"1일부터 말일까지의 날짜 머리글이 필요합니다."` | 파일 수정 후 재선택하거나 수동 입력 |
-| [SCR-06](#scr-06) | 오류 Alert | `"미리보기"` | `"{YYYY-MM-DD}의 근무 코드 {코드}를 먼저 등록해 주세요."` | 근무표 닫기 → `코드 추가`로 코드 등록 후 재진입 |
+| [SCR-06](#scr-06) | 오류 Alert | `"미리보기"` | `"{YYYY-MM-DD}의 근무 코드 {코드}를 먼저 등록해 주세요."` | 근무표 닫기 → `+ 추가` → `근무 코드`로 코드 등록 후 재진입 |
 | [SCR-06](#scr-06) | 안내·확인 Alert | `"변경된 근무가 없습니다."` / `"변경 확인"` | 변경분 목록 `"{DD}일 · {이전} → {이후}"` | `취소`(입력 화면 유지) / `일괄 저장`(저장 후 달력 복귀) |
 | [SCR-07](#scr-07) | 인라인 | 크롭 이미지 하단 | `"선택 영역을 다시 지정하세요."` / `"선택 범위를 줄여 주세요."` / API-06 오류(`"날짜 머리글을 모두 찾지 못했습니다."`, `"한 사람의 근무 행만 선택해 주세요."`, `"이번 달 사용 한도에 도달했습니다."` 등) | `다시 선택`으로 4점 재지정 또는 `취소` 후 수동·CSV 입력 전환 |
 | [SCR-08](#scr-08) | 확인 Alert | `"연결을 해제할까요?"` | `"공동 약속도 삭제됩니다."` | `취소` / `해제`(`leave_pair` 호출) |

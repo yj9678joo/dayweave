@@ -1,4 +1,11 @@
-import { useMemo, useRef, useState, type ComponentRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -58,7 +65,6 @@ type SheetKind =
   | "repeat"
   | "reminder"
   | "visibility"
-  | "kind"
   | "discard";
 
 export type EditorProps = {
@@ -94,16 +100,11 @@ function IconChevron({
   color = "#9498ad",
   size = 8,
 }: {
-  direction?: "left" | "right" | "down";
+  direction?: "left" | "right";
   color?: string;
   size?: number;
 }) {
-  const deg =
-    direction === "left"
-      ? "-135deg"
-      : direction === "down"
-        ? "135deg"
-        : "45deg";
+  const deg = direction === "left" ? "-135deg" : "45deg";
   return (
     <View style={ic.chevronWrap}>
       <View
@@ -225,6 +226,215 @@ function IconLock() {
   );
 }
 
+type WebFocusableNode = {
+  focus?: () => void;
+  scrollIntoView?: (options?: { block?: string }) => void;
+  textContent?: string | null;
+};
+
+type WebKeyDownEvent = {
+  key: string;
+  shiftKey?: boolean;
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  preventDefault: () => void;
+  stopPropagation: () => void;
+};
+
+const WEB_FOCUS_CLOSE_STYLE = {
+  backgroundColor: "#eef0fb",
+  outlineStyle: "solid",
+  outlineWidth: 2,
+  outlineColor: c.accent,
+  outlineOffset: -2,
+} as object;
+
+const WEB_FOCUS_OPTION_STYLE = {
+  backgroundColor: "#eef0fb",
+  borderRadius: 10,
+  outlineStyle: "solid",
+  outlineWidth: 2,
+  outlineColor: c.accent,
+  outlineOffset: -2,
+} as object;
+
+function AddRecordSheetBody({
+  onSelect,
+  onClose,
+}: {
+  onSelect: (kind: Kind) => void;
+  onClose: () => void;
+}) {
+  const isWeb = Platform.OS === "web";
+  const closeBtnRef = useRef<ComponentRef<typeof Pressable>>(null);
+  const optionRefs = useRef<(ComponentRef<typeof Pressable> | null)[]>([]);
+  const onCloseRef = useRef(onClose);
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isWeb || typeof document === "undefined") return;
+    const doc = document;
+    const prevActive = doc.activeElement as unknown as WebFocusableNode | null;
+    const isBodyOrRoot =
+      !prevActive ||
+      (prevActive as unknown) === doc.body ||
+      (prevActive as unknown) === doc.documentElement;
+    let triggerEl: WebFocusableNode | null = isBodyOrRoot ? null : prevActive;
+    if (!triggerEl && typeof doc.querySelectorAll === "function") {
+      const candidates = Array.from(
+        doc.querySelectorAll('[role="button"], button'),
+      ) as unknown as WebFocusableNode[];
+      triggerEl =
+        candidates.find((el) => el.textContent?.trim() === "+ 추가") ?? null;
+    }
+
+    const closeNode = closeBtnRef.current as unknown as WebFocusableNode | null;
+    closeNode?.focus?.();
+
+    const handleKeyDown = (rawEvent: Event) => {
+      const ev = rawEvent as unknown as WebKeyDownEvent;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (ev.key === "Tab" && !ev.altKey && !ev.ctrlKey && !ev.metaKey) {
+        const nodes = [
+          closeBtnRef.current,
+          ...KIND_OPTIONS.map((_, idx) => optionRefs.current[idx]),
+        ].filter((n): n is ComponentRef<typeof Pressable> =>
+          Boolean(
+            n &&
+              typeof (n as unknown as WebFocusableNode).focus === "function",
+          ),
+        ) as unknown as WebFocusableNode[];
+        if (!nodes.length) return;
+        ev.preventDefault();
+        const active = doc.activeElement as unknown as WebFocusableNode | null;
+        const idx = active ? nodes.indexOf(active) : -1;
+        const nextIdx = ev.shiftKey
+          ? idx <= 0
+            ? nodes.length - 1
+            : idx - 1
+          : idx === -1 || idx >= nodes.length - 1
+            ? 0
+            : idx + 1;
+        const nextNode = nodes[nextIdx];
+        nextNode.focus?.();
+        nextNode.scrollIntoView?.({ block: "nearest" });
+      }
+    };
+
+    doc.addEventListener("keydown", handleKeyDown);
+    return () => {
+      doc.removeEventListener("keydown", handleKeyDown);
+      if (
+        triggerEl &&
+        typeof triggerEl.focus === "function" &&
+        (typeof doc.contains !== "function" ||
+          doc.contains(triggerEl as unknown as Node)) &&
+        (doc.activeElement as unknown) !== (triggerEl as unknown)
+      ) {
+        triggerEl.focus();
+      }
+    };
+  }, [isWeb]);
+
+  return (
+    <View style={st.sheetOverlay} accessibilityViewIsModal>
+      <Pressable
+        accessibilityRole={isWeb ? undefined : "button"}
+        accessibilityLabel="시트 닫기"
+        {...(isWeb
+          ? ({ tabIndex: null, "aria-hidden": true } as object)
+          : null)}
+        style={st.sheetBackdrop}
+        onPress={onClose}
+      />
+      <View style={[st.sheetCard, isWeb ? st.sheetCardWeb : null]}>
+        <View style={st.sheetGrabber} />
+        <View style={st.pickerHeader}>
+          <Text accessibilityRole="header" style={st.sheetTitle}>
+            기록 추가
+          </Text>
+          <Pressable
+            ref={closeBtnRef}
+            accessibilityRole="button"
+            accessibilityLabel="닫기"
+            onPress={onClose}
+            onFocus={isWeb ? () => setFocusedId("close") : undefined}
+            onBlur={
+              isWeb
+                ? () => setFocusedId((prev) => (prev === "close" ? null : prev))
+                : undefined
+            }
+            style={[
+              st.closeBtn,
+              isWeb && focusedId === "close" ? WEB_FOCUS_CLOSE_STYLE : null,
+            ]}
+          >
+            <IconClose />
+          </Pressable>
+        </View>
+        <ScrollView>
+          {KIND_OPTIONS.map(({ value, label }, idx) => (
+            <Pressable
+              key={value}
+              ref={(node) => {
+                optionRefs.current[idx] = node;
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={label}
+              onPress={() => onSelect(value)}
+              onFocus={isWeb ? () => setFocusedId(value) : undefined}
+              onBlur={
+                isWeb
+                  ? () => setFocusedId((prev) => (prev === value ? null : prev))
+                  : undefined
+              }
+              style={[
+                st.sheetOption,
+                isWeb && focusedId === value ? WEB_FOCUS_OPTION_STYLE : null,
+              ]}
+            >
+              <Text style={st.sheetOptionLabel}>{label}</Text>
+              <IconChevron />
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    </View>
+  );
+}
+
+export function AddRecordSheet({
+  onSelect,
+  onClose,
+}: {
+  onSelect: (kind: Kind) => void;
+  onClose: () => void;
+}) {
+  const body = <AddRecordSheetBody onSelect={onSelect} onClose={onClose} />;
+  if (Platform.OS !== "web") return body;
+  return (
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      accessibilityLabel="기록 추가"
+      onRequestClose={onClose}
+    >
+      {body}
+    </Modal>
+  );
+}
+
 export function Editor({
   initial,
   initialDraft,
@@ -283,7 +493,6 @@ export function Editor({
     isEditing || baseline.id || baseline.previewId,
   );
   const isPartnerOrigin = draft.source === "partner";
-  const canSwitchKind = !isPartnerOrigin && draft.source !== "appointment";
   const isEventLike = draft.kind === "event" || draft.kind === "shift";
   const isTimedKind = isEventLike || draft.kind === "code";
 
@@ -354,30 +563,6 @@ export function Editor({
     update({ allDay: nextAllDay });
   }
 
-  function switchKind(nextKind: Kind) {
-    if (!canSwitchKind) return;
-    const fallback = defaultTimeRange(draft.startDate, now);
-    update({
-      kind: nextKind,
-      target: "나",
-      allDay:
-        nextKind === "event"
-          ? false
-          : nextKind === "code"
-            ? false
-            : true,
-      startTime: draft.startTime || fallback.startTime,
-      endTime: draft.endTime || fallback.endTime,
-      endDate: draft.startDate,
-      repeat: "none",
-      reminder: "none",
-      color: "none",
-      place: "",
-      description: "",
-      visibility: "private",
-    });
-    setSheet(null);
-  }
 
   async function handleSubmit() {
     if (suspended || blankTitle || submitting) return;
@@ -500,7 +685,7 @@ export function Editor({
         style={st.flex}
       >
         <View style={st.header}>
-          <View style={st.headerSideLeft}>
+          <View style={st.headerSide}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="닫기"
@@ -514,21 +699,7 @@ export function Editor({
           <Text numberOfLines={1} style={st.headerTitle}>
             {headerTitle}
           </Text>
-          <View style={st.headerSideRight}>
-            {canSwitchKind ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="기록 유형 변경"
-                accessibilityValue={{ text: kindLabel(draft.kind) }}
-                hitSlop={8}
-                onPress={() => setSheet("kind")}
-                style={st.kindHeaderBtn}
-              >
-                <Text style={st.kindHeaderText}>{kindLabel(draft.kind)}</Text>
-                <IconChevron direction="down" size={6} color={c.muted} />
-              </Pressable>
-            ) : null}
-          </View>
+          <View style={st.headerSide} />
         </View>
 
         <ScrollView
@@ -1191,33 +1362,6 @@ export function Editor({
               </>
             )}
 
-            {sheet === "kind" && (
-              <>
-                <Text style={st.sheetTitle}>기록 유형</Text>
-                {KIND_OPTIONS.map((opt) => {
-                  const selected = draft.kind === opt.value;
-                  return (
-                    <Pressable
-                      key={opt.value}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      onPress={() => switchKind(opt.value)}
-                      style={st.sheetOption}
-                    >
-                      <Text
-                        style={[
-                          st.sheetOptionLabel,
-                          selected ? st.sheetOptionSelected : null,
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                      {selected && <IconCheck />}
-                    </Pressable>
-                  );
-                })}
-              </>
-            )}
 
             {activeDateField && (
               <>
@@ -1732,14 +1876,9 @@ const st = StyleSheet.create({
     borderBottomColor: "#eceef4",
     backgroundColor: "#ffffff",
   },
-  headerSideLeft: {
-    minWidth: 88,
+  headerSide: {
+    width: 38,
     alignItems: "flex-start",
-    justifyContent: "center",
-  },
-  headerSideRight: {
-    minWidth: 88,
-    alignItems: "flex-end",
     justifyContent: "center",
   },
   closeBtn: {
@@ -1756,23 +1895,6 @@ const st = StyleSheet.create({
     fontWeight: "600",
     color: c.ink,
     letterSpacing: -0.2,
-  },
-  kindHeaderBtn: {
-    height: 32,
-    paddingHorizontal: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#e5e7f0",
-    backgroundColor: "#f6f7fb",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-  },
-  kindHeaderText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: c.muted,
-    letterSpacing: -0.1,
   },
   scrollContent: {
     paddingHorizontal: 20,
@@ -2079,6 +2201,11 @@ const st = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 26,
     maxHeight: "78%",
+  },
+  sheetCardWeb: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
   },
   sheetGrabber: {
     alignSelf: "center",

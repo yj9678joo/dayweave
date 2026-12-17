@@ -1,4 +1,5 @@
 import "react-native-url-polyfill/auto";
+import { Platform } from "react-native";
 import { createClient, processLock } from "@supabase/supabase-js";
 import * as SecureStore from "expo-secure-store";
 import * as Apple from "expo-apple-authentication";
@@ -6,7 +7,7 @@ import * as Crypto from "expo-crypto";
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 export const backend =
-  url && key
+  Platform.OS !== "web" && url && key
     ? createClient(url, key, {
         auth: {
           storage: {

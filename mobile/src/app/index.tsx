@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   Alert,
   AppState,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -39,7 +40,7 @@ import {
 } from "../eventDraft";
 import { CalendarStore } from "../store";
 import { Btn, Tag, c, role, s, message, type RoleKey } from "../ui";
-import { Editor } from "../Editor";
+import { AddRecordSheet, Editor } from "../Editor";
 import { Pair } from "../Pair";
 import { PreviewCard } from "../PreviewCard";
 import { Roster } from "../Roster";
@@ -102,6 +103,7 @@ function Calendar({ owner }: { owner: string }) {
     [partnerAccess, setPartnerAccess] = useState<PartnerAccessSnapshot>(() =>
       partnerAuthority.getSnapshot(),
     ),
+    [adding, setAdding] = useState(false),
     [roster, setRoster] = useState(false),
     [settings, setSettings] = useState(false);
 
@@ -211,6 +213,7 @@ function Calendar({ owner }: { owner: string }) {
   }, [watchingPartnerOutsidePair, refreshPartnerAccess]);
 
   useEffect(() => {
+    if (Platform.OS === "web") return;
     void reminders(items, owner).catch((e) => {
       if (alive.current) setStatus(message(e));
     });
@@ -444,13 +447,14 @@ function Calendar({ owner }: { owner: string }) {
       save([{ id: validSelfId ?? canonical?.id, body: e }]);
       if (result.draft.previewId) removePreview(result.draft.previewId);
       closeActiveEditor();
-      if (e.remind) {
+      if (e.remind && Platform.OS !== "web") {
         void N.requestPermissionsAsync()
           .then(() => reminders(store.items(), owner))
           .catch((err) => Alert.alert("알림", message(err)));
       }
     } catch (err) {
-      Alert.alert("저장", message(err));
+      if (Platform.OS === "web") window.alert(message(err));
+      else Alert.alert("저장", message(err));
     }
   }
 
@@ -540,15 +544,21 @@ function Calendar({ owner }: { owner: string }) {
           />
           <Btn
             text="삭제"
-            onPress={() =>
+            onPress={() => {
+              if (Platform.OS === "web") {
+                if (window.confirm(`‘${title}’ 기록을 삭제할까요?`)) {
+                  save([{ id: i.id, body: null }]);
+                }
+                return;
+              }
               Alert.alert("기록을 삭제할까요?", title, [
                 { text: "취소" },
                 {
                   text: "삭제",
                   onPress: () => save([{ id: i.id, body: null }]),
                 },
-              ])
-            }
+              ]);
+            }}
           />
         </View>
       </View>
@@ -556,7 +566,9 @@ function Calendar({ owner }: { owner: string }) {
   }
 
   return (
-    <SafeAreaView style={s.page}>
+    <SafeAreaView style={[s.page, Platform.OS === "web" && {
+      width: "100%", maxWidth: 640, alignSelf: "center",
+    }]}>
       <ScrollView
         ref={scroll}
         keyboardShouldPersistTaps="handled"
@@ -564,10 +576,14 @@ function Calendar({ owner }: { owner: string }) {
       >
         <View style={[s.row, { justifyContent: "space-between" }]}>
           <Text style={s.heading}>데이위브</Text>
-          <Btn text="계정" onPress={() => setSettings(!settings)} />
+          {Platform.OS !== "web" && (
+            <Btn text="계정" onPress={() => setSettings(!settings)} />
+          )}
         </View>
         <Text style={s.muted}>
-          {owner === "local"
+          {Platform.OS === "web"
+            ? "이 브라우저에 저장 · 기기 알림과 동기화는 앱에서 지원해요"
+            : owner === "local"
             ? "이 기기에 저장 · 로컬 모드"
             : (!online ? "오프라인 · " : "") +
               (pending ? "동기화 대기 " + pending + "건" : "내 캘린더")}
@@ -771,18 +787,10 @@ function Calendar({ owner }: { owner: string }) {
             {tab === "나" ? (
               <>
                 <View style={s.row}>
-                  <Btn
-                    text="+ 일정 만들기"
-                    chosen
-                    onPress={() => openEditor(createEventDraft(day, "나"))}
-                  />
-                  <Btn text="근무표 등록" onPress={() => setRoster(true)} />
-                  <Btn
-                    text="코드 추가"
-                    onPress={() =>
-                      openEditor(draftFromEntry(fresh(day, "code")))
-                    }
-                  />
+                  <Btn text="+ 추가" chosen onPress={() => setAdding(true)} />
+                  {Platform.OS !== "web" && (
+                    <Btn text="근무표 등록" onPress={() => setRoster(true)} />
+                  )}
                 </View>
                 {items.filter((i) => i.body.kind === "code").map(row)}
               </>
@@ -845,6 +853,15 @@ function Calendar({ owner }: { owner: string }) {
         )}
       </ScrollView>
 
+      {adding && (
+        <AddRecordSheet
+          onClose={() => setAdding(false)}
+          onSelect={(kind) => {
+            setAdding(false);
+            openEditor(draftFromEntry(fresh(day, kind)));
+          }}
+        />
+      )}
       {editorSession && (
         <Editor
           key={editorSession.key}

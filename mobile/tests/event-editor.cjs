@@ -193,7 +193,7 @@ const {
   validateEventDraft,
   visiblePreviewsForPartnerSnapshot,
 } = require("../src/eventDraft.ts");
-const { Editor } = require("../src/Editor.tsx");
+const { Editor, AddRecordSheet } = require("../src/Editor.tsx");
 const { Pair } = require("../src/Pair.tsx");
 const { PreviewCard } = require("../src/PreviewCard.tsx");
 
@@ -512,15 +512,13 @@ test("standalone web preview rendering and full interactive UI flow", async () =
   assert.ok(html.includes("알림 없음"));
   assert.ok(html.includes("색상 없음"));
 
-  // Verify exact field order: 반복 -> 장소 -> 설명 -> 알림 -> 색상, and 기록 유형 in header
-  const idxKindHeader = html.indexOf('aria-label="기록 유형 변경"');
-  const idxTitleInput = html.indexOf('aria-label="일정 제목"');
+  assert.equal(html.includes('aria-label="기록 유형 변경"'), false);
+  assert.ok(html.includes('aria-label="일정 제목"'));
   const idxRepeat = html.indexOf(">반복<");
   const idxPlace = html.indexOf('placeholder="장소"');
   const idxDesc = html.indexOf('placeholder="설명"');
   const idxReminder = html.indexOf(">알림<");
   const idxColor = html.indexOf(">색상<");
-  assert.ok(idxKindHeader > 0 && idxKindHeader < idxTitleInput);
   assert.ok(idxRepeat < idxPlace);
   assert.ok(idxPlace < idxDesc);
   assert.ok(idxDesc < idxReminder);
@@ -563,18 +561,16 @@ test("standalone web preview rendering and full interactive UI flow", async () =
 
   let tree = harness.renderTree();
 
-  // Header 기록 유형 control opens sheet with all 6 kinds
-  harness
-    .findAll(tree, (n) => n.props?.accessibilityLabel === "기록 유형 변경")[0]
-    .props.onPress();
-  tree = harness.renderTree();
+  const chosen = [];
+  const sheet = mountInteractive(AddRecordSheet, () => ({
+    onSelect: (kind) => chosen.push(kind),
+    onClose: () => {},
+  }));
+  const menu = sheet.renderTree();
   for (const opt of KIND_OPTIONS) {
-    assert.ok(harness.textOf(tree).includes(opt.label));
+    sheet.findAll(menu, (n) => n.props?.onPress && sheet.textOf(n) === opt.label)[0].props.onPress();
   }
-  harness
-    .findAll(tree, (n) => n.props?.accessibilityLabel === "시트 닫기")[0]
-    .props.onPress();
-  tree = harness.renderTree();
+  assert.deepEqual(chosen, ["event", "shift", "todo", "countdown", "journal", "code"]);
 
   // Clean close exits immediately without discard prompt
   const closeBtn = harness.findAll(
@@ -2348,5 +2344,232 @@ test("P2 regression: confirmed revoke after transient error permanently purges r
     } finally {
       mockBackend = null;
     }
+  }
+});
+
+test("AddRecordSheet web Modal keyboard focus entry, Tab/Shift+Tab trap, Escape dismissal, focus return to + 추가, and native preservation", () => {
+  const prevDocument = global.document;
+  const origOS = rnMock.Platform.OS;
+
+  function assignRef(ref, value) {
+    if (!ref) return;
+    if (typeof ref === "function") ref(value);
+    else if (typeof ref === "object") ref.current = value;
+  }
+
+  try {
+    // 1. Native iOS preserves non-Modal inline overlay and button backdrop
+    rnMock.Platform.OS = "ios";
+    const nativeSheet = mountInteractive(AddRecordSheet, () => ({
+      onSelect: () => {},
+      onClose: () => {},
+    }));
+    const nativeTree = nativeSheet.renderTree();
+    assert.equal(nativeTree.props.accessibilityViewIsModal, true);
+    assert.equal(nativeTree.props.transparent, undefined);
+    const nativeBackdrop = nativeSheet.findAll(
+      nativeTree,
+      (n) => n.props?.accessibilityLabel === "시트 닫기",
+    )[0];
+    assert.equal(nativeBackdrop.props.accessibilityRole, "button");
+
+    // 2. Web wraps in transparent Modal with onRequestClose, traps Tab/Shift+Tab, dismisses on Escape/backdrop/X, selects 6 kinds, and restores focus to + 추가
+    rnMock.Platform.OS = "web";
+    const listeners = new Map();
+    const docStub = {
+      body: { id: "body" },
+      documentElement: { id: "html" },
+      activeElement: null,
+      contains: () => true,
+      querySelectorAll: () => [plusTrigger],
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        listeners.get(type)?.delete(fn);
+      },
+    };
+    const makeFocusable = (label, onFocusCb, onBlurCb) => {
+      const node = {
+        label,
+        textContent: label,
+        scrolled: 0,
+        focus() {
+          const prev = docStub.activeElement;
+          if (prev && prev !== node && typeof prev._onBlur === "function") {
+            prev._onBlur();
+          }
+          docStub.activeElement = node;
+          if (typeof node._onFocus === "function") node._onFocus();
+        },
+        scrollIntoView() {
+          node.scrolled++;
+        },
+        _onFocus: onFocusCb,
+        _onBlur: onBlurCb,
+      };
+      return node;
+    };
+    const plusTrigger = makeFocusable("+ 추가");
+    docStub.activeElement = plusTrigger;
+    global.document = docStub;
+
+    let closeCalls = 0;
+    const selectedKinds = [];
+    const webSheet = mountInteractive(AddRecordSheet, () => ({
+      onClose: () => {
+        closeCalls++;
+      },
+      onSelect: (k) => {
+        selectedKinds.push(k);
+      },
+    }));
+
+    let tree = webSheet.renderTree();
+    // Root host is React Native Modal configured for web overlay
+    assert.equal(tree.props.visible, true);
+    assert.equal(tree.props.transparent, true);
+    assert.equal(tree.props.animationType, "none");
+    assert.equal(tree.props.accessibilityLabel, "기록 추가");
+    assert.equal(typeof tree.props.onRequestClose, "function");
+
+    const webBackdrop = webSheet.findAll(
+      tree,
+      (n) => n.props?.accessibilityLabel === "시트 닫기",
+    )[0];
+    assert.equal(webBackdrop.props.tabIndex, null);
+    assert.equal(webBackdrop.props["aria-hidden"], true);
+
+    const closeBtnHost = webSheet.findAll(
+      tree,
+      (n) => n.props?.accessibilityLabel === "닫기",
+    )[0];
+    const optionHosts = KIND_OPTIONS.map(
+      (opt) =>
+        webSheet.findAll(
+          tree,
+          (n) => n.props?.accessibilityLabel === opt.label,
+        )[0],
+    );
+    assert.equal(optionHosts.length, 6);
+
+    const closeDom = makeFocusable(
+      "닫기",
+      closeBtnHost.props.onFocus,
+      closeBtnHost.props.onBlur,
+    );
+    assignRef(closeBtnHost.props.ref, closeDom);
+    const optionDoms = optionHosts.map((host, i) => {
+      const dom = makeFocusable(
+        KIND_OPTIONS[i].label,
+        host.props.onFocus,
+        host.props.onBlur,
+      );
+      assignRef(host.props.ref, dom);
+      return dom;
+    });
+
+    // Mount effect enters sheet immediately onto 닫기
+    const unmount = webSheet.flushEffects();
+    assert.equal(docStub.activeElement, closeDom);
+
+    // Focused control gets visible brand focus ring on web
+    tree = webSheet.renderTree();
+    const focusedCloseHost = webSheet.findAll(
+      tree,
+      (n) => n.props?.accessibilityLabel === "닫기",
+    )[0];
+    assert.equal(
+      flattenStyle(focusedCloseHost.props.style).outlineColor,
+      c.accent,
+    );
+
+    const dispatchKey = (key, extra = {}) => {
+      let prevented = false;
+      let stopped = false;
+      const ev = {
+        key,
+        shiftKey: false,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        ...extra,
+        preventDefault() {
+          prevented = true;
+        },
+        stopPropagation() {
+          stopped = true;
+        },
+      };
+      for (const fn of [...(listeners.get("keydown") || [])]) fn(ev);
+      return { prevented, stopped };
+    };
+
+    // Tab cycles forward through all 6 kinds and wraps back to 닫기
+    const expectedOrder = [closeDom, ...optionDoms];
+    for (let step = 1; step <= expectedOrder.length; step++) {
+      const res = dispatchKey("Tab");
+      assert.equal(res.prevented, true);
+      assert.equal(
+        docStub.activeElement,
+        expectedOrder[step % expectedOrder.length],
+      );
+    }
+    assert.equal(docStub.activeElement, closeDom);
+
+    // Shift+Tab from 닫기 wraps to last kind (근무 코드) and walks backward back to 닫기
+    for (let step = expectedOrder.length - 1; step >= 0; step--) {
+      const res = dispatchKey("Tab", { shiftKey: true });
+      assert.equal(res.prevented, true);
+      assert.equal(docStub.activeElement, expectedOrder[step]);
+    }
+    assert.equal(docStub.activeElement, closeDom);
+
+    // Backdrop, X button, Modal.onRequestClose, and 6 kind options all remain functional
+    webBackdrop.props.onPress();
+    closeBtnHost.props.onPress();
+    tree.props.onRequestClose();
+    assert.equal(closeCalls, 3);
+
+    for (const host of optionHosts) host.props.onPress();
+    assert.deepEqual(selectedKinds, [
+      "event",
+      "shift",
+      "todo",
+      "countdown",
+      "journal",
+      "code",
+    ]);
+
+    // Escape dismisses sheet and unmount returns focus to + 추가
+    const escRes = dispatchKey("Escape");
+    assert.equal(escRes.prevented, true);
+    assert.equal(escRes.stopped, true);
+    assert.equal(closeCalls, 4);
+
+    unmount();
+    assert.equal(docStub.activeElement, plusTrigger);
+    assert.equal((listeners.get("keydown") || new Set()).size, 0);
+
+    // Fallback: even if activeElement was body on open (e.g. Safari mouse click), unmount restores focus to + 추가
+    docStub.activeElement = docStub.body;
+    const fallbackSheet = mountInteractive(AddRecordSheet, () => ({
+      onClose: () => {},
+      onSelect: () => {},
+    }));
+    const fbTree = fallbackSheet.renderTree();
+    const fbCloseHost = fallbackSheet.findAll(
+      fbTree,
+      (n) => n.props?.accessibilityLabel === "닫기",
+    )[0];
+    assignRef(fbCloseHost.props.ref, closeDom);
+    const fbUnmount = fallbackSheet.flushEffects();
+    assert.equal(docStub.activeElement, closeDom);
+    fbUnmount();
+    assert.equal(docStub.activeElement, plusTrigger);
+  } finally {
+    rnMock.Platform.OS = origOS;
+    global.document = prevDocument;
   }
 });
