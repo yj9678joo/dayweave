@@ -527,6 +527,16 @@ export function Editor({
     close();
   }
 
+  // Modal 닫기 요청(웹 Escape, Android 뒤로가기): 열린 하위 시트를 먼저 닫고,
+  // 시트가 없을 때만 변경사항 폐기 확인을 포함한 requestClose로 넘긴다.
+  function handleModalRequestClose() {
+    if (sheet !== null) {
+      setSheet(null);
+      return;
+    }
+    requestClose();
+  }
+
   function openDateSheet(which: "startDate" | "endDate") {
     const current = draft[which];
     setPickerMonth(current.slice(0, 7));
@@ -1683,9 +1693,10 @@ export function Editor({
   return (
     <Modal
       visible
-      animationType="slide"
+      animationType={Platform.OS === "web" ? "none" : "slide"}
       presentationStyle="fullScreen"
-      onRequestClose={requestClose}
+      accessibilityLabel={editingExisting ? "기록 편집" : "새 기록"}
+      onRequestClose={handleModalRequestClose}
     >
       {wrapModalContent ? wrapModalContent(content) : content}
     </Modal>

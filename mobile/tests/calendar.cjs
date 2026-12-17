@@ -27,6 +27,13 @@ require.extensions[".ts"] = (m, p) =>
 const normal = Module._load;
 Module._load = function (name, ...args) {
   if (name === "expo-crypto") return { randomUUID };
+  if (name === "react-native") return { Platform: { OS: "web" } };
+  if (name === "expo-secure-store")
+    return {
+      getItemAsync: async () => null,
+      setItemAsync: async () => {},
+      deleteItemAsync: async () => {},
+    };
   if (name === "expo-sqlite")
     return {
       openDatabaseSync(name) {
@@ -53,14 +60,22 @@ Module._load = function (name, ...args) {
   return normal.call(this, name, ...args);
 };
 const { CalendarStore } = require("../src/store.ts");
+const { CalendarStore: WebCalendarStore } = require("../src/store.web.ts");
 const {
   dates,
   fresh,
+  isSpanActiveOn,
   occurs,
   visibleOn,
   rosterChanges,
 } = require("../src/domain.ts");
 const { csvRow, rowForMonth } = require("../src/rosterRows.ts");
+const {
+  buildCalendarGridDays,
+  formatKoreanLunar,
+  formatSharedTime,
+  summarizeFilters,
+} = require("../src/lunar.ts");
 Module._load = normal;
 const shift = {
   ...fresh("2028-02-29", "shift"),
@@ -181,5 +196,47 @@ test("batch rolls back all changes and conflict can retain either version", asyn
     await db.sync(api, () => true);
     assert.equal(db.items()[0].body.title, mine ? "N" : "서버");
     assert.equal(db.count(), 0);
+  }
+});
+test("Korean lunar conversion (regular & leap months), grid weeks, and web localStorage store", () => {
+  assert.equal(formatKoreanLunar("2023-01-22"), "음력 1.1");
+  assert.equal(formatKoreanLunar("2023-03-22"), "음력 윤2.1");
+  assert.equal(formatKoreanLunar("2025-07-25"), "음력 윤6.1");
+  const trip = {
+    ...fresh("2026-12-15", "event"),
+    endDate: "2026-12-17",
+    title: "휴가",
+  };
+  assert.ok(isSpanActiveOn(trip, "2026-12-15"));
+  assert.ok(visibleOn(trip, "2026-12-16"));
+  assert.ok(visibleOn(trip, "2026-12-17"));
+  assert.equal(visibleOn(trip, "2026-12-18"), false);
+  assert.equal(
+    summarizeFilters({ 나: true, 너: false, 우리: true }),
+    "나 · 우리",
+  );
+  const grid = buildCalendarGridDays("2026-12");
+  assert.equal(grid.weeks.length, 5);
+  assert.equal(grid.weeks[0].length, 7);
+  assert.equal(formatSharedTime(shift, "2028-02-29"), "22:00 – 다음 날 07:00");
+  assert.equal(formatSharedTime(shift, "2028-03-01"), "전날 22:00 – 07:00");
+
+  // Web localStorage store remains functional and isolated
+  const prevStorage = global.localStorage;
+  const mem = new Map();
+  global.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+  };
+  try {
+    const webStore = new WebCalendarStore();
+    webStore.save([{ id: "w1", body: shift }]);
+    assert.equal(webStore.items().length, 1);
+    assert.equal(webStore.items()[0].body.title, "N");
+    webStore.save([{ id: "w1", body: null }]);
+    assert.equal(webStore.items().length, 0);
+  } finally {
+    global.localStorage = prevStorage;
   }
 });

@@ -40,6 +40,7 @@ require.extensions[".tsx"] = compileTs;
 
 function flattenStyle(s) {
   if (!s) return {};
+  if (typeof s === "function") return flattenStyle(s({ pressed: false }));
   if (Array.isArray(s))
     return s.reduce((acc, item) => Object.assign(acc, flattenStyle(item)), {});
   return typeof s === "object" ? s : {};
@@ -89,6 +90,19 @@ function makeHost(tag) {
 }
 
 let lastAlert = null;
+let mockViewport = { width: 1024, height: 900 };
+class MockAnimatedValue {
+  constructor(v) {
+    this._v = v;
+  }
+  setValue(v) {
+    this._v = v;
+  }
+  interpolate() {
+    return 0;
+  }
+}
+const AnimatedViewHost = makeHost("AnimatedView");
 const rnMock = {
   View: makeHost("View"),
   Text: makeHost("Text"),
@@ -96,8 +110,28 @@ const rnMock = {
   Pressable: makeHost("Pressable"),
   ScrollView: makeHost("ScrollView"),
   Switch: makeHost("Switch"),
+  Image: makeHost("Image"),
   KeyboardAvoidingView: makeHost("KeyboardAvoidingView"),
   Modal: makeHost("Modal"),
+  Animated: {
+    Value: MockAnimatedValue,
+    View: AnimatedViewHost,
+    timing: () => ({ start: (cb) => cb?.({ finished: true }) }),
+    spring: () => ({ start: (cb) => cb?.({ finished: true }) }),
+  },
+  Easing: {
+    cubic: (t) => t,
+    out: (fn) => fn,
+    in: (fn) => fn,
+  },
+  PanResponder: {
+    create: () => ({ panHandlers: {} }),
+  },
+  AppState: {
+    currentState: "active",
+    addEventListener: () => ({ remove: () => {} }),
+  },
+  useWindowDimensions: () => mockViewport,
   Alert: {
     alert: (title, body, buttons) => {
       lastAlert = { title, body, buttons };
@@ -106,6 +140,7 @@ const rnMock = {
   Platform: { OS: "web", select: (o) => o.web ?? o.default },
   StyleSheet: {
     hairlineWidth: 1,
+    absoluteFill: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 },
     create: (styles) => styles,
     flatten: flattenStyle,
   },
@@ -118,6 +153,62 @@ Module._load = function (name, parent, isMain) {
     return normalLoad.call(this, path.join(mobileNodeModules, name), parent, isMain);
   }
   if (name === "react-native") return rnMock;
+  if (name === "react-native-safe-area-context") {
+    return {
+      SafeAreaProvider: makeHost("SafeAreaProvider"),
+      SafeAreaView: makeHost("SafeAreaView"),
+      useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+    };
+  }
+  if (name === "@react-native-community/netinfo") {
+    return {
+      addEventListener: (cb) => {
+        cb({ isConnected: true, isInternetReachable: true });
+        return () => {};
+      },
+    };
+  }
+  if (name === "expo-apple-authentication") {
+    return {
+      AppleAuthenticationButton: makeHost("AppleAuthenticationButton"),
+      AppleAuthenticationButtonType: { SIGN_IN: 0 },
+      AppleAuthenticationButtonStyle: { BLACK: 0 },
+    };
+  }
+  if (name === "expo-notifications") {
+    return {
+      requestPermissionsAsync: async () => ({ granted: true }),
+      getPermissionsAsync: async () => ({ granted: false }),
+      getAllScheduledNotificationsAsync: async () => [],
+      cancelScheduledNotificationAsync: async () => {},
+      scheduleNotificationAsync: async () => {},
+      SchedulableTriggerInputTypes: { DATE: "date" },
+    };
+  }
+  if (name === "expo-secure-store") {
+    return {
+      getItemAsync: async () => null,
+      setItemAsync: async () => {},
+      deleteItemAsync: async () => {},
+    };
+  }
+  if (name === "expo-document-picker") {
+    return { getDocumentAsync: async () => ({ canceled: true }) };
+  }
+  if (name === "expo-file-system") {
+    return { File: class {} };
+  }
+  if (name === "expo-image-picker") {
+    return { launchImageLibraryAsync: async () => ({ canceled: true }) };
+  }
+  if (name === "expo-image-manipulator") {
+    return { ImageManipulator: {}, SaveFormat: { JPEG: "jpeg" } };
+  }
+  if (name === "expo-router") {
+    return {
+      useLocalSearchParams: () => ({ day: "2026-12-17", target: "나" }),
+    };
+  }
   if (name === "./backend" || name === "../backend") {
     return {
       get backend() {
@@ -157,7 +248,7 @@ Module._load = function (name, parent, isMain) {
 
 const { CalendarStore } = require("../src/store.ts");
 const { fresh } = require("../src/domain.ts");
-const { c, role } = require("../src/ui.tsx");
+const { c, role, WebAppFrame } = require("../src/ui.tsx");
 const {
   HOURS,
   KIND_OPTIONS,
@@ -196,6 +287,13 @@ const {
 const { Editor, AddRecordSheet } = require("../src/Editor.tsx");
 const { Pair } = require("../src/Pair.tsx");
 const { PreviewCard } = require("../src/PreviewCard.tsx");
+const {
+  Calendar,
+  FAB_MENU_ITEMS,
+  FabQuickActions,
+  createMonthAppointmentLoader,
+} = require("../src/app/index.tsx");
+const EditorPreviewScreen = require("../src/app/editor-preview.tsx").default;
 
 function mountInteractive(Component, getProps) {
   const states = [];
@@ -2572,4 +2670,701 @@ test("AddRecordSheet web Modal keyboard focus entry, Tab/Shift+Tab trap, Escape 
     rnMock.Platform.OS = origOS;
     global.document = prevDocument;
   }
+});
+
+test("FabQuickActions exposes all 6 kinds incl 근무 with web Tab/Shift+Tab trap, Escape dismissal, focus return, and direct select", () => {
+  const prevDocument = global.document;
+  const origOS = rnMock.Platform.OS;
+
+  function assignRef(ref, value) {
+    if (!ref) return;
+    if (typeof ref === "function") ref(value);
+    else if (typeof ref === "object") ref.current = value;
+  }
+
+  try {
+    rnMock.Platform.OS = "web";
+    assert.deepEqual(
+      FAB_MENU_ITEMS.map((m) => [m.action, m.label]),
+      [
+        ["event", "일정"],
+        ["shift", "근무"],
+        ["journal", "하루 기록"],
+        ["todo", "투두"],
+        ["countdown", "디데이"],
+        ["code", "근무코드 추가"],
+      ],
+    );
+
+    const listeners = new Map();
+    const docStub = {
+      body: { id: "body" },
+      documentElement: { id: "html" },
+      activeElement: null,
+      contains: () => true,
+      querySelectorAll: () => [],
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, new Set());
+        listeners.get(type).add(fn);
+      },
+      removeEventListener(type, fn) {
+        listeners.get(type)?.delete(fn);
+      },
+    };
+    const makeFocusable = (label, onFocusCb, onBlurCb) => {
+      const node = {
+        label,
+        textContent: label,
+        scrolled: 0,
+        getAttribute(attr) {
+          return attr === "aria-label" ? label : null;
+        },
+        focus() {
+          const prev = docStub.activeElement;
+          if (prev && prev !== node && typeof prev._onBlur === "function") {
+            prev._onBlur();
+          }
+          docStub.activeElement = node;
+          if (typeof node._onFocus === "function") node._onFocus();
+        },
+        scrollIntoView() {
+          node.scrolled++;
+        },
+        _onFocus: onFocusCb,
+        _onBlur: onBlurCb,
+      };
+      return node;
+    };
+
+    global.document = docStub;
+    let isOpen = true;
+    let closeCalls = 0;
+    const selected = [];
+
+    const harness = mountInteractive(FabQuickActions, () => ({
+      open: isOpen,
+      fabBottom: 20,
+      onToggle: () => {
+        isOpen = true;
+      },
+      onClose: () => {
+        closeCalls++;
+        isOpen = false;
+      },
+      onSelect: (kind) => {
+        selected.push(kind);
+        isOpen = false;
+      },
+    }));
+
+    let tree = harness.renderTree();
+    const backdrop = harness.findAll(
+      tree,
+      (n) =>
+        n.props?.accessibilityLabel === "추가 메뉴 닫기" &&
+        n.props?.["aria-hidden"] === true,
+    )[0];
+    assert.ok(backdrop);
+    assert.equal(backdrop.props.tabIndex, null);
+
+    const fabHost = harness.findAll(
+      tree,
+      (n) =>
+        n.props?.accessibilityLabel === "추가 메뉴 닫기" &&
+        n.props?.accessibilityRole === "button",
+    )[0];
+    assert.ok(fabHost);
+
+    const optionHosts = FAB_MENU_ITEMS.map(
+      (m) =>
+        harness.findAll(
+          tree,
+          (n) => n.props?.accessibilityLabel === m.label,
+        )[0],
+    );
+    assert.equal(optionHosts.length, 6);
+
+    const fabDom = makeFocusable(
+      "빠른 추가 열기",
+      fabHost.props.onFocus,
+      fabHost.props.onBlur,
+    );
+    assignRef(fabHost.props.ref, fabDom);
+    docStub.activeElement = fabDom;
+
+    const optionDoms = optionHosts.map((host, idx) => {
+      const dom = makeFocusable(
+        FAB_MENU_ITEMS[idx].label,
+        host.props.onFocus,
+        host.props.onBlur,
+      );
+      assignRef(host.props.ref, dom);
+      return dom;
+    });
+
+    // Opening enters focus immediately onto first quick action ('일정') with brand focus outline
+    let cleanup = harness.flushEffects();
+    assert.equal(docStub.activeElement, optionDoms[0]);
+
+    tree = harness.renderTree();
+    const focusedEventHost = harness.findAll(
+      tree,
+      (n) => n.props?.accessibilityLabel === "일정",
+    )[0];
+    assert.equal(
+      flattenStyle(focusedEventHost.props.style).outlineColor,
+      c.accent,
+    );
+
+    const dispatchKey = (key, extra = {}) => {
+      let prevented = false;
+      let stopped = false;
+      const ev = {
+        key,
+        shiftKey: false,
+        altKey: false,
+        ctrlKey: false,
+        metaKey: false,
+        ...extra,
+        preventDefault() {
+          prevented = true;
+        },
+        stopPropagation() {
+          stopped = true;
+        },
+      };
+      for (const fn of [...(listeners.get("keydown") || [])]) fn(ev);
+      return { prevented, stopped };
+    };
+
+    // Tab cycles forward across all 6 kinds + FAB close button and wraps back to '일정'
+    const cycleOrder = [...optionDoms, fabDom];
+    for (let step = 1; step <= cycleOrder.length; step++) {
+      const res = dispatchKey("Tab");
+      assert.equal(res.prevented, true);
+      assert.equal(docStub.activeElement, cycleOrder[step % cycleOrder.length]);
+    }
+    assert.equal(docStub.activeElement, optionDoms[0]);
+
+    // Shift+Tab wraps backward to FAB close button and walks back to '일정'
+    for (let step = cycleOrder.length - 1; step >= 0; step--) {
+      const res = dispatchKey("Tab", { shiftKey: true });
+      assert.equal(res.prevented, true);
+      assert.equal(docStub.activeElement, cycleOrder[step]);
+    }
+    assert.equal(docStub.activeElement, optionDoms[0]);
+
+    // Escape dismisses quick-add menu and cleanup restores focus to FAB trigger
+    const escRes = dispatchKey("Escape");
+    assert.equal(escRes.prevented, true);
+    assert.equal(escRes.stopped, true);
+    assert.equal(closeCalls, 1);
+    cleanup();
+    assert.equal(docStub.activeElement, fabDom);
+
+    // Selecting '일정' invokes onSelect("event") and does NOT yank focus back to FAB trigger
+    isOpen = true;
+    tree = harness.renderTree();
+    const reopenedFabHost = harness.findAll(
+      tree,
+      (n) =>
+        n.props?.accessibilityLabel === "추가 메뉴 닫기" &&
+        n.props?.accessibilityRole === "button",
+    )[0];
+    assignRef(reopenedFabHost.props.ref, fabDom);
+    const reopenedOptionHosts = FAB_MENU_ITEMS.map(
+      (m) =>
+        harness.findAll(
+          tree,
+          (n) => n.props?.accessibilityLabel === m.label,
+        )[0],
+    );
+    reopenedOptionHosts.forEach((h, i) => assignRef(h.props.ref, optionDoms[i]));
+    cleanup = harness.flushEffects();
+    assert.equal(docStub.activeElement, optionDoms[0]);
+
+    reopenedOptionHosts[0].props.onPress();
+    assert.deepEqual(selected, ["event"]);
+    cleanup();
+    assert.equal(docStub.activeElement, optionDoms[0]);
+  } finally {
+    rnMock.Platform.OS = origOS;
+    global.document = prevDocument;
+  }
+});
+
+test("Redesigned Calendar integrates WebAppFrame, no header combo, lunar DayPanel, FAB 일정 direct new Editor, existing day edits, session previews, and /editor-preview", async () => {
+  const owner = randomUUID();
+  const store = new CalendarStore(owner);
+  const baseDay = "2026-12-17";
+  store.save([
+    {
+      id: "saved-shift-1",
+      body: {
+        ...fresh(baseDay, "shift"),
+        title: "데이 근무",
+        start: "07:00",
+        end: "15:00",
+      },
+    },
+  ]);
+
+  // 1. WebAppFrame renders desktop portrait frame and /editor-preview route remains intact
+  mockViewport = { width: 1200, height: 900 };
+  const frameHtml = renderToStaticMarkup(
+    React.createElement(
+      WebAppFrame,
+      null,
+      React.createElement(rnMock.Text, null, "프레임 본문"),
+    ),
+  );
+  assert.ok(frameHtml.includes("프레임 본문"));
+
+  // Verify /editor-preview route component still renders cleanly
+  const previewRouteHtml = renderToStaticMarkup(
+    React.createElement(EditorPreviewScreen),
+  );
+  assert.ok(previewRouteHtml.includes("일정 만들기"));
+
+  // 2. Mount redesigned Calendar with per-component hook fibers so conditional overlays (DayPanel, FAB menu, Editor) preserve isolated hook state
+  function mountComposite(RootComponent, getProps) {
+    const fibers = new Map();
+    let pendingEffects = [];
+    const origUseState = React.useState;
+    const origUseMemo = React.useMemo;
+    const origUseRef = React.useRef;
+    const origUseCallback = React.useCallback;
+    const origUseEffect = React.useEffect;
+    let activeFiber = null;
+
+    function getFiber(id) {
+      if (!fibers.has(id)) {
+        fibers.set(id, { states: [], refs: [], sIdx: 0, rIdx: 0 });
+      }
+      const f = fibers.get(id);
+      f.sIdx = 0;
+      f.rIdx = 0;
+      return f;
+    }
+
+    function expandNode(node, pathId, seenIds) {
+      if (node == null || typeof node === "boolean") return null;
+      if (typeof node === "string" || typeof node === "number")
+        return String(node);
+      if (Array.isArray(node))
+        return node
+          .map((child, idx) => expandNode(child, `${pathId}.${idx}`, seenIds))
+          .filter((v) => v !== null);
+      if (typeof node.type === "function") {
+        if (node.type.name === "HostComponent") {
+          const kids = expandNode(node.props?.children, `${pathId}.h`, seenIds);
+          return {
+            host: true,
+            props: node.props || {},
+            children: Array.isArray(kids) ? kids : kids ? [kids] : [],
+          };
+        }
+        const compKey = node.key != null ? String(node.key) : pathId;
+        const fiberId = `${node.type.name || "Anon"}@${compKey}`;
+        seenIds.add(fiberId);
+        const prevFiber = activeFiber;
+        activeFiber = getFiber(fiberId);
+        try {
+          const rendered = node.type(node.props || {});
+          return expandNode(rendered, fiberId, seenIds);
+        } finally {
+          activeFiber = prevFiber;
+        }
+      }
+      const kids = expandNode(node.props?.children, `${pathId}.f`, seenIds);
+      return {
+        host: false,
+        props: node.props || {},
+        children: Array.isArray(kids) ? kids : kids ? [kids] : [],
+      };
+    }
+
+    function renderTree() {
+      pendingEffects = [];
+      const seenIds = new Set();
+      React.useState = (init) => {
+        const f = activeFiber;
+        const idx = f.sIdx++;
+        if (!(idx in f.states)) {
+          f.states[idx] = typeof init === "function" ? init() : init;
+        }
+        const setter = (next) => {
+          f.states[idx] =
+            typeof next === "function" ? next(f.states[idx]) : next;
+        };
+        return [f.states[idx], setter];
+      };
+      React.useMemo = (fn) => fn();
+      React.useRef = (init) => {
+        const f = activeFiber;
+        const idx = f.rIdx++;
+        if (!(idx in f.refs)) f.refs[idx] = { current: init };
+        return f.refs[idx];
+      };
+      React.useCallback = (fn) => fn;
+      React.useEffect = (fn) => {
+        pendingEffects.push(fn);
+      };
+      try {
+        const out = expandNode(
+          React.createElement(RootComponent, getProps()),
+          "root",
+          seenIds,
+        );
+        for (const id of [...fibers.keys()]) {
+          if (!seenIds.has(id)) fibers.delete(id);
+        }
+        return out;
+      } finally {
+        React.useState = origUseState;
+        React.useMemo = origUseMemo;
+        React.useRef = origUseRef;
+        React.useCallback = origUseCallback;
+        React.useEffect = origUseEffect;
+      }
+    }
+
+    function findAll(t, pred, out = []) {
+      if (!t || typeof t === "string") return out;
+      if (Array.isArray(t)) {
+        for (const item of t) findAll(item, pred, out);
+        return out;
+      }
+      if (pred(t)) out.push(t);
+      for (const child of t.children || []) findAll(child, pred, out);
+      return out;
+    }
+
+    function textOf(t) {
+      if (!t) return "";
+      if (typeof t === "string") return t;
+      if (Array.isArray(t)) return t.map(textOf).join("");
+      return (t.children || []).map(textOf).join("");
+    }
+
+    return { renderTree, findAll, textOf };
+  }
+
+  const cal = mountComposite(Calendar, () => ({ owner }));
+  let tree = cal.renderTree();
+  let text = cal.textOf(tree);
+
+  // Header has hamburger filter button, YYYY.MM picker, settings gear, and NO old header combo
+  assert.ok(
+    cal.findAll(tree, (n) => n.props?.accessibilityLabel === "표시 필터 및 메뉴 열기")
+      .length === 1,
+  );
+  assert.ok(
+    cal.findAll(tree, (n) => n.props?.accessibilityLabel === "설정").length === 1,
+  );
+  assert.ok(
+    cal.findAll(tree, (n) => n.props?.accessibilityLabel === "빠른 추가 열기")
+      .length === 1,
+  );
+
+  // Tap target date cell -> opens DayPanel with lunar date and saved shift item
+  const cell = cal.findAll(tree, (n) => n.props?.accessibilityLabel === baseDay)[0];
+  assert.ok(cell, "date cell rendered in month grid");
+  cell.props.onPress();
+
+  tree = cal.renderTree();
+  text = cal.textOf(tree);
+  assert.ok(text.includes("음력"), "DayPanel displays Korean lunar date");
+  assert.ok(text.includes("데이 근무"), "Month grid & DayPanel show event title");
+
+  // Expand existing DayPanel row and tap '편집' -> opens NEW Editor in edit mode ('근무 수정')
+  const shiftRow = cal.findAll(
+    tree,
+    (n) => n.props?.accessibilityLabel === "나 데이 근무",
+  )[0];
+  assert.ok(shiftRow, "saved shift row present in DayPanel");
+  shiftRow.props.onPress();
+  tree = cal.renderTree();
+
+  const editBtns = cal.findAll(
+    tree,
+    (n) => n.props?.accessibilityLabel === "편집" && n.props?.onPress,
+  );
+  assert.equal(editBtns.length, 1);
+  editBtns[0].props.onPress();
+
+  tree = cal.renderTree();
+  text = cal.textOf(tree);
+  assert.ok(text.includes("근무 수정"), "DayPanel existing edit opens new Editor");
+  assert.ok(text.includes("변경사항 저장"));
+
+  // Web editor renders inside a Modal (focus entry/Tab trap/Escape via react-native-web)
+  // wrapped by WebAppFrame so the centered narrow desktop frame is preserved.
+  const editorModals = cal.findAll(
+    tree,
+    (n) =>
+      n.host &&
+      n.props?.presentationStyle === "fullScreen" &&
+      typeof n.props?.onRequestClose === "function",
+  );
+  assert.equal(editorModals.length, 1, "web editor uses Modal");
+  assert.equal(editorModals[0].props.animationType, "none");
+  assert.equal(editorModals[0].props.accessibilityLabel, "기록 편집");
+  assert.equal(
+    cal.findAll(editorModals[0], (n) => n.props?.testID === "dayweave-app-frame")
+      .length,
+    1,
+    "editor Modal content is wrapped by the desktop WebAppFrame",
+  );
+  assert.equal(
+    cal.findAll(
+      editorModals[0],
+      (n) => n.props?.testID === "dayweave-editor-overlay",
+    ).length,
+    1,
+  );
+  // Escape (Modal onRequestClose) on a clean editor closes it without changes.
+  editorModals[0].props.onRequestClose();
+  tree = cal.renderTree();
+  assert.equal(cal.textOf(tree).includes("근무 수정"), false);
+
+  // Open FAB quick actions -> verify all 6 kinds -> click '일정' -> opens NEW Editor directly on selected day (baseDay)
+  const fabTrigger = cal.findAll(
+    tree,
+    (n) => n.props?.accessibilityLabel === "빠른 추가 열기",
+  )[0];
+  fabTrigger.props.onPress();
+  tree = cal.renderTree();
+
+  for (const label of [
+    "일정",
+    "근무",
+    "하루 기록",
+    "투두",
+    "디데이",
+    "근무코드 추가",
+  ]) {
+    assert.equal(
+      cal.findAll(tree, (n) => n.props?.accessibilityLabel === label).length,
+      1,
+      `FAB menu exposes ${label}`,
+    );
+  }
+
+  const eventAction = cal.findAll(
+    tree,
+    (n) => n.props?.accessibilityLabel === "일정",
+  )[0];
+  eventAction.props.onPress();
+
+  tree = cal.renderTree();
+  text = cal.textOf(tree);
+  assert.ok(text.includes("일정 만들기"), "FAB 일정 opens new Editor directly");
+  assert.ok(
+    text.includes("2026. 12. 17."),
+    "New Editor defaults to selected calendar day",
+  );
+
+  // Enter title + preview-only place -> CTA switches to '미리보기로 반영' -> submits session preview without writing to store
+  const titleInput = cal.findAll(
+    tree,
+    (n) => n.props?.accessibilityLabel === "일정 제목",
+  )[0];
+  titleInput.props.onChangeText("연말 저녁 약속");
+  tree = cal.renderTree();
+
+  const placeInput = cal.findAll(
+    tree,
+    (n) => n.props?.accessibilityLabel === "장소",
+  )[0];
+  placeInput.props.onChangeText("광화문");
+  tree = cal.renderTree();
+
+  const previewCta = cal.findAll(
+    tree,
+    (n) => n.props?.accessibilityLabel === "미리보기로 반영",
+  )[0];
+  assert.ok(previewCta);
+  await previewCta.props.onPress();
+
+  assert.equal(
+    store.items().length,
+    1,
+    "Session preview does not write unsupported fields to SQLite store",
+  );
+
+  // Re-open DayPanel on baseDay -> preview appears with '미저장 미리보기' badge
+  tree = cal.renderTree();
+  assert.ok(
+    cal.textOf(tree).includes("연말 저녁 약속"),
+    "Session preview title appears on month grid",
+  );
+  const cellAgain = cal.findAll(
+    tree,
+    (n) => n.props?.accessibilityLabel === baseDay,
+  )[0];
+  cellAgain.props.onPress();
+  tree = cal.renderTree();
+  text = cal.textOf(tree);
+  assert.ok(text.includes("미저장 미리보기"));
+  assert.ok(text.includes("광화문"));
+});
+
+test("monthly appointment loader: polling shares slow same-key reads; view/peer/permission/unmount/write invalidate late results", async () => {
+  const loader = createMonthAppointmentLoader();
+  const applied = [];
+  const apply = (r) => applied.push(r);
+  const fetches = [];
+  const fetchFor = (key) => () => {
+    const d = createDeferred();
+    fetches.push({ key, d });
+    return d.promise;
+  };
+  const keyA = "owner:peer:2026-11-29:2027-01-09";
+  const keyB = "owner:peer:2026-12-27:2027-02-06";
+  const keyNewPeer = "owner:new-peer:2026-11-29:2027-01-09";
+
+  // 1. A 10s poll during a slow same-key read reuses the in-flight request instead of invalidating it.
+  const first = loader.load({ key: keyA, fetch: fetchFor(keyA), apply });
+  const poll = loader.load({ key: keyA, fetch: fetchFor(keyA), apply });
+  const poll2 = loader.load({ key: keyA, fetch: fetchFor(keyA), apply });
+  assert.equal(fetches.length, 1, "same-key polls are deduped");
+  assert.equal(poll, first);
+  assert.equal(poll2, first);
+  const slowRows = [{ id: "slow", day: "2026-12-16", title: "점심" }];
+  fetches[0].d.resolve({ data: slowRows });
+  await Promise.all([first, poll, poll2]);
+  assert.deepEqual(applied, [{ key: keyA, rows: slowRows, error: null }]);
+
+  // After completion a later poll issues a fresh read.
+  const again = loader.load({ key: keyA, fetch: fetchFor(keyA), apply });
+  assert.equal(fetches.length, 2);
+  fetches[1].d.resolve({ data: [] });
+  await again;
+  assert.equal(applied.length, 2);
+
+  // 2. Month/grid change: the earlier slow read resolving late is ignored.
+  applied.length = 0;
+  const stale = loader.load({ key: keyA, fetch: fetchFor(keyA), apply });
+  const next = loader.load({ key: keyB, fetch: fetchFor(keyB), apply });
+  assert.equal(fetches.length, 4);
+  fetches[3].d.resolve({ data: [{ id: "b", day: "2027-01-02", title: "B" }] });
+  await next;
+  fetches[2].d.resolve({ data: slowRows });
+  await stale;
+  assert.deepEqual(applied.map((r) => r.key), [keyB]);
+
+  // 3. Peer change produces a new key: old-peer read resolving later never lands.
+  applied.length = 0;
+  const oldPeer = loader.load({ key: keyA, fetch: fetchFor(keyA), apply });
+  const newPeer = loader.load({ key: keyNewPeer, fetch: fetchFor(keyNewPeer), apply });
+  fetches[4].d.resolve({ data: slowRows });
+  await oldPeer;
+  assert.equal(applied.length, 0, "old-peer response ignored even if it resolves first");
+  fetches[5].d.resolve({ data: [] });
+  await newPeer;
+  assert.deepEqual(applied, [{ key: keyNewPeer, rows: [], error: null }]);
+
+  // 4. Permission revoke / unlink / unmount call invalidate(): pending read is dropped.
+  applied.length = 0;
+  const revoked = loader.load({ key: keyNewPeer, fetch: fetchFor(keyNewPeer), apply });
+  loader.invalidate();
+  fetches[6].d.resolve({ data: slowRows });
+  await revoked;
+  assert.equal(applied.length, 0);
+  const unmounted = loader.load({ key: keyNewPeer, fetch: fetchFor(keyNewPeer), apply });
+  loader.invalidate();
+  fetches[7].d.reject(new Error("late network failure"));
+  await unmounted;
+  assert.equal(applied.length, 0, "late rejection after unmount is ignored");
+
+  // 5. A successful write forces a refresh: the pre-write slow read cannot overwrite the post-write list.
+  const preWrite = loader.load({ key: keyA, fetch: fetchFor(keyA), apply });
+  const latest = [{ id: "new", day: "2026-12-20", title: "새 약속" }];
+  const postWrite = loader.load({ key: keyA, fetch: fetchFor(keyA), apply, force: true });
+  assert.equal(fetches.length, 10, "force bypasses same-key dedupe");
+  fetches[9].d.resolve({ data: latest });
+  await postWrite;
+  fetches[8].d.resolve({ data: [] });
+  await preWrite;
+  assert.deepEqual(applied, [{ key: keyA, rows: latest, error: null }]);
+  // A poll after the forced read reuses nothing stale and lands normally.
+  const pollAfterWrite = loader.load({ key: keyA, fetch: fetchFor(keyA), apply });
+  fetches[10].d.resolve({ data: null, error: { message: "boom" } });
+  await pollAfterWrite;
+  assert.deepEqual(applied.at(-1), { key: keyA, rows: [], error: { message: "boom" } });
+});
+
+test("web/native editor Modal Escape closes nested sheet first, then runs dirty-discard requestClose", () => {
+  let closed = 0;
+  const harness = mountInteractive(Editor, () => ({
+    now: new Date(2026, 11, 17, 9, 0, 0),
+    initialDraft: createEventDraft("2026-12-17", "나", new Date(2026, 11, 17, 9, 0, 0)),
+    asModal: true,
+    wrapModalContent: (node) =>
+      React.createElement(WebAppFrame, null, node),
+    close: () => {
+      closed++;
+    },
+  }));
+  const findModal = (tree) =>
+    harness.findAll(
+      tree,
+      (n) => n.host && n.props?.presentationStyle === "fullScreen",
+    )[0];
+  const byLabel = (tree, label) =>
+    harness.findAll(tree, (n) => n.props?.accessibilityLabel === label)[0];
+
+  let tree = harness.renderTree();
+  let modal = findModal(tree);
+  assert.ok(modal, "Editor asModal renders a Modal");
+  assert.equal(modal.props.animationType, "none", "web Modal appears without slide");
+  assert.equal(modal.props.accessibilityLabel, "새 기록");
+  assert.ok(
+    harness.findAll(modal, (n) => n.props?.testID === "dayweave-app-frame").length,
+    "WebAppFrame keeps the desktop frame inside the Modal",
+  );
+
+  // Nested date sheet open: Escape closes only the sheet.
+  (byLabel(tree, "날짜 선택") ?? byLabel(tree, "시작 날짜 선택")).props.onPress();
+  tree = harness.renderTree();
+  assert.ok(byLabel(tree, "시트 닫기"), "date sheet open");
+  findModal(tree).props.onRequestClose();
+  tree = harness.renderTree();
+  assert.equal(byLabel(tree, "시트 닫기"), undefined, "Escape closed nested sheet");
+  assert.equal(closed, 0);
+
+  // Dirty draft: Escape shows discard confirm instead of closing.
+  byLabel(tree, "일정 제목").props.onChangeText("저녁 약속");
+  tree = harness.renderTree();
+  findModal(tree).props.onRequestClose();
+  tree = harness.renderTree();
+  assert.ok(byLabel(tree, "변경사항 폐기"), "discard confirm shown");
+  assert.equal(closed, 0);
+  // Escape again dismisses the discard sheet (nested first) and keeps the editor open.
+  findModal(tree).props.onRequestClose();
+  tree = harness.renderTree();
+  assert.equal(byLabel(tree, "변경사항 폐기"), undefined);
+  assert.equal(closed, 0);
+  // Escape → discard → 저장 안 함 closes.
+  findModal(tree).props.onRequestClose();
+  tree = harness.renderTree();
+  byLabel(tree, "변경사항 폐기").props.onPress();
+  assert.equal(closed, 1);
+});
+
+test("clean editor Modal Escape closes immediately", () => {
+  let closed = 0;
+  const harness = mountInteractive(Editor, () => ({
+    initialDraft: createEventDraft("2026-12-17", "나", new Date(2026, 11, 17, 9, 0, 0)),
+    asModal: true,
+    close: () => {
+      closed++;
+    },
+  }));
+  const tree = harness.renderTree();
+  harness
+    .findAll(tree, (n) => n.host && n.props?.presentationStyle === "fullScreen")[0]
+    .props.onRequestClose();
+  assert.equal(closed, 1);
 });
