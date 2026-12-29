@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Image, Pressable, Text, View } from "react-native";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
-import { Btn, s, message } from "./ui";
+import { Btn, s, message } from "../../shared/ui";
 type Point = { x: number; y: number };
 export function PhotoRows({
   asset,

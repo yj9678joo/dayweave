@@ -841,7 +841,7 @@
           <span>프로젝트 반영 및 파일 내보내기</span>
         </div>
         <p class="panel-sub" id="applyHint">
-          터미널에서 <code>node scripts/brand-studio.cjs</code>로 열면 버튼 한 번으로 <code>mobile/src/ui.tsx</code>와 <code>mobile/assets/icon.png</code>에 바로 저장됩니다. 정적 파일로 연 경우에도 PNG/SVG 다운로드 및 코드 복사를 바로 사용할 수 있습니다.
+          터미널에서 <code>node scripts/brand-studio.cjs</code>로 열면 버튼 한 번으로 <code>mobile/src/shared/ui.tsx</code>와 <code>mobile/assets/icon.png</code>에 바로 저장됩니다. 정적 파일로 연 경우에도 PNG/SVG 다운로드 및 코드 복사를 바로 사용할 수 있습니다.
         </p>
         <div class="export-row">
           <button class="primary" id="btnApplyColorsBottom">브랜드 컬러를 프로젝트(ui.tsx)에 적용</button>
@@ -1604,7 +1604,7 @@
             })
           });
           if (!res.ok) throw new Error(await res.text());
-          showToast("mobile/src/ui.tsx와 brand-theme.json에 브랜드·일정 컬러를 반영했습니다!");
+          showToast("mobile/src/shared/ui.tsx와 brand-theme.json에 브랜드·일정 컬러를 반영했습니다!");
           return;
         } catch (e) {
           showToast("반영 실패: " + e.message);
@@ -1706,7 +1706,7 @@
 
     document.getElementById("btnCopyCode").onclick = async () => {
       await navigator.clipboard.writeText(buildUiSnippet());
-      showToast("mobile/src/ui.tsx용 컬러 토큰 코드를 복사했습니다.");
+      showToast("mobile/src/shared/ui.tsx용 컬러 토큰 코드를 복사했습니다.");
     };
 
     syncSlidersFromAccent();

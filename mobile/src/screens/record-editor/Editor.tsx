@@ -18,7 +18,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { dates, ymd, type Entry, type Kind } from "./domain";
+import { dates, ymd, type Entry, type Kind } from "../../shared/domain";
 import {
   HOURS,
   KIND_OPTIONS,
@@ -53,8 +53,8 @@ import {
   type EventDraft,
   type PastelColorKey,
   type ReminderOption,
-} from "./eventDraft";
-import { c, role, type RoleKey } from "./ui";
+} from "../../features/records/eventDraft";
+import { c, role, type RoleKey } from "../../shared/ui";
 
 type SheetKind =
   | null

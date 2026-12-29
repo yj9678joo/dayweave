@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Platform } from "react-native";
 import { Stack } from "expo-router";
-import { WebAppFrame, c } from "../ui";
+import { WebAppFrame, c } from "../shared/ui";
 
 export default function Layout() {
   useEffect(() => {

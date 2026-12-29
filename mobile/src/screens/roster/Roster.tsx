@@ -3,11 +3,11 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import * as Picker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as Photos from "expo-image-picker";
-import { dates, rosterChanges, type Entry, type Item } from "./domain";
-import { backend } from "./backend";
-import { Btn, Tag, alert, c, message, role, s } from "./ui";
+import { dates, rosterChanges, type Entry, type Item } from "../../shared/domain";
+import { backend } from "../../shared/backend";
+import { Btn, Tag, alert, c, message, role, s } from "../../shared/ui";
 import { PhotoRows } from "./PhotoRows";
-import { csvRow, rowForMonth } from "./rosterRows";
+import { csvRow, rowForMonth } from "../../features/roster/rosterRows";
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 

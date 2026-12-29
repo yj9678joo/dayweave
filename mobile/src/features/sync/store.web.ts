@@ -1,4 +1,4 @@
-import { validate, type Entry, type Item } from "./domain";
+import { validate, type Entry, type Item } from "../../shared/domain";
 
 const key = "dayweave.calendar.local";
 

@@ -4,7 +4,7 @@
 
 [출시 계획](dayweave-ios-launch-plan.md) · [WBS](dayweave-implementation-wbs.md) · [베타 운영](beta-operations.md)
 
-[PostgreSQL 마이그레이션](../supabase/migrations/202612110001_calendar.sql)과 [SQLite 저장소](../mobile/src/store.ts)를 기준으로 작성했다. 서버는 계정·권한과 변경 버전을 관리하고, 기기는 개인 기록과 미전송 변경을 보관한다. 두 저장소는 [API-02](03-api-spec.md#api-02)로 동기화한다.
+[PostgreSQL 마이그레이션](../supabase/migrations/202612110001_calendar.sql)과 [SQLite 저장소](../mobile/src/features/sync/store.ts)를 기준으로 작성했다. 서버는 계정·권한과 변경 버전을 관리하고, 기기는 개인 기록과 미전송 변경을 보관한다. 두 저장소는 [API-02](03-api-spec.md#api-02)로 동기화한다.
 
 <a id="server"></a>
 ## PostgreSQL 관계도
@@ -73,7 +73,7 @@ erDiagram
 <a id="entry"></a>
 ## 개인 기록 본문
 
-[WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) · [08](02-development-roadmap.md#wbs-08) · [Entry 타입과 검증](../mobile/src/domain.ts) · [저장 API](03-api-spec.md#api-02)
+[WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) · [08](02-development-roadmap.md#wbs-08) · [Entry 타입과 검증](../mobile/src/shared/domain.ts) · [저장 API](03-api-spec.md#api-02)
 
 `entries.body`의 JSON 객체와 SQLite `payload`의 JSON 문자열은 같은 Entry를 나타낸다. 아래 필수 여부는 앱 타입 기준이다. 서버 RPC는 삭제 외에 객체 여부와 `kind`를 검사한다. 날짜·제목·시간의 형식 검증은 앱이 담당한다.
 

@@ -1,5 +1,5 @@
 import * as N from "expo-notifications";
-import { offset, occurs, ymd, type Item } from "./domain";
+import { offset, occurs, ymd, type Item } from "../../shared/domain";
 let chain = Promise.resolve();
 export function reminders(items: Item[], owner: string) {
   const job = async () => {

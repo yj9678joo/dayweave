@@ -10,7 +10,7 @@
 
 작업을 시작할 때 [로드맵의 WBS 표](02-development-roadmap.md#work)에서 해당 번호와 선행 조건을 찾는다. 서버와 주고받는 데이터는 API 번호로 추적한다. 저장 구조와 권한은 ERD에서 확인한다. 화면 설계 문서는 추후 작성한다.
 
-예를 들어 사진 인식 결과가 하루씩 밀리면 [WBS 09](02-development-roadmap.md#wbs-09) → [이미지 자르기](../mobile/src/PhotoRows.tsx) → [API-06 날짜 배열](03-api-spec.md#api-06) → [변경 비교](../mobile/src/domain.ts) → [ERD의 개인 기록](04-erd.md#entry) 순서로 확인한다. 전송한 두 영역의 가로 범위, 배열의 첫 원소, 저장한 날짜를 같은 샘플로 대조한다.
+예를 들어 사진 인식 결과가 하루씩 밀리면 [WBS 09](02-development-roadmap.md#wbs-09) → [이미지 자르기](../mobile/src/screens/roster/PhotoRows.tsx) → [API-06 날짜 배열](03-api-spec.md#api-06) → [변경 비교](../mobile/src/shared/domain.ts) → [ERD의 개인 기록](04-erd.md#entry) 순서로 확인한다. 전송한 두 영역의 가로 범위, 배열의 첫 원소, 저장한 날짜를 같은 샘플로 대조한다.
 
 변경 시에는 아래 기준으로 관련 문서를 함께 검토한다. 이미 배포한 앱이 읽을 수 있는 서버 변경을 먼저 적용한다.
 
@@ -29,20 +29,20 @@
 | 영역 | 선택한 기술 | 역할과 구현 위치 |
 |---|---|---|
 | 개발 환경 | Windows PowerShell, Git, Node.js 22.17.0, npm | [.nvmrc](../.nvmrc)와 [package.json](../mobile/package.json)의 Node 버전을 맞춘다. |
-| 앱 | Expo SDK 58, React Native 0.88.2, React 19.3.0, TypeScript ~6.0.3 | [Expo Router 진입점](../mobile/src/app/index.tsx)에서 세션과 화면 상태를 관리한다. [앱 설정](../mobile/app.json)은 iPhone 세로·라이트 모드다. |
-| 개인 일정 | expo-sqlite, expo-crypto, NetInfo | [저장소](../mobile/src/store.ts)가 계정별 SQLite 파일과 변경 이력을 관리한다. [날짜 규칙](../mobile/src/domain.ts)은 UI와 테스트가 함께 사용한다. |
-| 인증 | expo-apple-authentication, expo-secure-store, @supabase/supabase-js ^2.120.0 | [인증 모듈](../mobile/src/backend.ts)이 Apple 인증과 Supabase 세션 저장·갱신을 담당한다. |
+| 앱 | Expo SDK 58, React Native 0.88.2, React 19.3.0, TypeScript ~6.0.3 | [Expo Router 진입점](../mobile/src/app/index.tsx)이 [로그인 화면](../mobile/src/screens/sign-in/SignInScreen.tsx) 또는 [캘린더 화면](../mobile/src/screens/calendar/CalendarScreen.tsx)을 연다. [앱 설정](../mobile/app.json)은 iPhone 세로·라이트 모드다. |
+| 개인 일정 | expo-sqlite, expo-crypto, NetInfo | [저장소](../mobile/src/features/sync/store.ts)가 계정별 SQLite 파일과 변경 이력을 관리한다. [날짜 규칙](../mobile/src/shared/domain.ts)은 UI와 테스트가 함께 사용한다. |
+| 인증 | expo-apple-authentication, expo-secure-store, @supabase/supabase-js ^2.120.0 | [Apple 로그인](../mobile/src/features/auth/appleSignIn.ts)과 [Supabase 세션 저장·갱신](../mobile/src/shared/backend.ts)을 사용한다. |
 | 서버 | Supabase Auth, PostgreSQL 15(로컬), RLS, SQL RPC, Deno Edge Functions | [SQL 마이그레이션](../supabase/migrations/202612110001_calendar.sql)에서 행별 접근 권한과 동시 쓰기를 제어한다. [서버 함수](../supabase/functions/)가 외부 인증과 OCR을 처리한다. |
-| 가져오기 | expo-document-picker, expo-file-system, expo-image-picker, expo-image-manipulator | [CSV 파서](../mobile/src/rosterRows.ts)는 기기에서 실행한다. [사진 선택](../mobile/src/PhotoRows.tsx) 후 두 영역을 서버를 통해 Google Cloud Vision으로 보낸다. |
-| 알림 | expo-notifications | [알림 모듈](../mobile/src/reminders.ts)이 기기의 예약과 현재 일정을 대조한다. |
+| 가져오기 | expo-document-picker, expo-file-system, expo-image-picker, expo-image-manipulator | [CSV 파서](../mobile/src/features/roster/rosterRows.ts)는 기기에서 실행한다. [사진 선택](../mobile/src/screens/roster/PhotoRows.tsx) 후 두 영역을 서버를 통해 Google Cloud Vision으로 보낸다. |
+| 알림 | expo-notifications | [알림 모듈](../mobile/src/features/reminders/reminders.ts)이 기기의 예약과 현재 일정을 대조한다. |
 | 검증·배포 | ESLint 9, tsc, node:test, Docker Desktop, Supabase CLI, GitHub Actions, EAS | [CI](../.github/workflows/checks.yml)는 Ubuntu에서 앱과 DB를 검사한다. [EAS](../mobile/eas.json)는 개발·스토어 빌드와 제출을 담당한다. |
 
-현재 [근무표 등록](../mobile/src/Roster.tsx)은 수동 입력·CSV·사진 인식을 지원한다. CSV는 최대 1,000,000바이트이며 첫 행에 1일부터 말일까지의 날짜가 한 번씩 있어야 한다. 계획서의 XLSX 직접 파싱과 근무 코드별 별도 명칭은 현재 구현에 없다. [WBS 08](02-development-roadmap.md#wbs-08)에서 실사용 샘플과 대조한다.
+현재 [근무표 등록](../mobile/src/screens/roster/Roster.tsx)은 수동 입력·CSV·사진 인식을 지원한다. CSV는 최대 1,000,000바이트이며 첫 행에 1일부터 말일까지의 날짜가 한 번씩 있어야 한다. 계획서의 XLSX 직접 파싱과 근무 코드별 별도 명칭은 현재 구현에 없다. [WBS 08](02-development-roadmap.md#wbs-08)에서 실사용 샘플과 대조한다.
 
 <a id="ui"></a>
 ## UI 라이브러리 검토
 
-**shadcn/ui + Tailwind CSS + Lucide React**의 컴포넌트 구성과 스타일 규칙을 참고한다. 현재 iPhone 앱은 [React Native 기본 컴포넌트와 StyleSheet](../mobile/src/ui.tsx)를 사용한다. 아래 조합을 네이티브 도입 후보로 선정했으며, 아직 앱 의존성에 추가하지 않았다.
+**shadcn/ui + Tailwind CSS + Lucide React**의 컴포넌트 구성과 스타일 규칙을 참고한다. 현재 iPhone 앱은 [React Native 기본 컴포넌트와 StyleSheet](../mobile/src/shared/ui.tsx)를 사용한다. 아래 조합을 네이티브 도입 후보로 선정했으며, 아직 앱 의존성에 추가하지 않았다.
 
 | 검토 대상 | iPhone 앱 적용안 | 판단 근거 |
 |---|---|---|

@@ -6,7 +6,7 @@ const ROOT = path.resolve(__dirname, "..");
 const HTML_PATH = path.join(ROOT, "docs", "brand", "brand-studio.html");
 const THEME_PATH = path.join(ROOT, "docs", "brand", "brand-theme.json");
 const SVG_PATH = path.join(ROOT, "docs", "brand", "selected-icon.svg");
-const UI_PATH = path.join(ROOT, "mobile", "src", "ui.tsx");
+const UI_PATH = path.join(ROOT, "mobile", "src", "shared", "ui.tsx");
 const ICON_PATH = path.join(ROOT, "mobile", "assets", "icon.png");
 
 const KEYS = ["ink", "muted", "accent", "line", "paper", "pale"];
@@ -92,7 +92,7 @@ function applyBrandColors(payload) {
   ].join("\n");
 
   if (!/export const c = \{[\s\S]*?\};/.test(src)) {
-    throw new Error("mobile/src/ui.tsx에서 export const c 블록을 찾을 수 없습니다.");
+    throw new Error("mobile/src/shared/ui.tsx에서 export const c 블록을 찾을 수 없습니다.");
   }
   src = src.replace(/export const c = \{[\s\S]*?\};/, replacement);
 

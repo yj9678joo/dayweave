@@ -209,11 +209,15 @@ Module._load = function (name, parent, isMain) {
       useLocalSearchParams: () => ({ day: "2026-12-17", target: "나" }),
     };
   }
-  if (name === "./backend" || name === "../backend") {
+  if (name === "../shared/backend" || name === "../../shared/backend") {
     return {
       get backend() {
         return mockBackend;
       },
+    };
+  }
+  if (name === "../features/auth/appleSignIn" || name === "../../features/auth/appleSignIn") {
+    return {
       appleCredential: async () => ({ credential: {} }),
       signIn: async () => {},
     };
@@ -246,9 +250,9 @@ Module._load = function (name, parent, isMain) {
   return normalLoad.call(this, name, parent, isMain);
 };
 
-const { CalendarStore } = require("../src/store.ts");
-const { fresh } = require("../src/domain.ts");
-const { c, role, WebAppFrame } = require("../src/ui.tsx");
+const { CalendarStore } = require("../src/features/sync/store.ts");
+const { fresh } = require("../src/shared/domain.ts");
+const { c, role, WebAppFrame } = require("../src/shared/ui.tsx");
 const {
   HOURS,
   KIND_OPTIONS,
@@ -259,40 +263,39 @@ const {
   TIME_PICKER_ITEM_HEIGHT,
   TIME_PICKER_VERTICAL_PADDING,
   TIME_PICKER_VIEWPORT_HEIGHT,
-  calendarDotOnDay,
   classifyDraftPersistence,
   createEventDraft,
-  createPartnerAuthority,
   defaultTimeRange,
   draftFromAppointment,
   draftFromEntry,
   draftFromPartnerItem,
   draftToEntry,
   formatKoreanDate,
-  hasPartnerDetailAccess,
   isDraftDirty,
   isPartnerDetailEditable,
   isTitleBlank,
   normalizeDraftTargetChange,
   previewVisibleOn,
-  reconcileEditorWithPartnerSnapshot,
-  reconcilePartnerOriginPreviews,
   reconcileSelfPreviewsWithItems,
-  shouldRevokeOpenEditor,
   timePickerCenterOffset,
   validateDraftRange,
   validateEventDraft,
-  visiblePreviewsForPartnerSnapshot,
-} = require("../src/eventDraft.ts");
-const { Editor, AddRecordSheet } = require("../src/Editor.tsx");
-const { Pair } = require("../src/Pair.tsx");
-const { PreviewCard } = require("../src/PreviewCard.tsx");
+} = require("../src/features/records/eventDraft.ts");
 const {
-  Calendar,
-  FAB_MENU_ITEMS,
-  FabQuickActions,
+  calendarDotOnDay,
   createMonthAppointmentLoader,
-} = require("../src/app/index.tsx");
+  createPartnerAuthority,
+  hasPartnerDetailAccess,
+  reconcileEditorWithPartnerSnapshot,
+  reconcilePartnerOriginPreviews,
+  shouldRevokeOpenEditor,
+  visiblePreviewsForPartnerSnapshot,
+} = require("../src/features/sharing/partnerAccess.ts");
+const { Editor, AddRecordSheet } = require("../src/screens/record-editor/Editor.tsx");
+const { Pair } = require("../src/screens/sharing/Pair.tsx");
+const { PreviewCard } = require("../src/screens/sharing/PreviewCard.tsx");
+const { CalendarScreen: Calendar } = require("../src/screens/calendar/CalendarScreen.tsx");
+const { FAB_MENU_ITEMS, FabQuickActions } = require("../src/screens/calendar/FabQuickActions.tsx");
 const EditorPreviewScreen = require("../src/app/editor-preview.tsx").default;
 
 function mountInteractive(Component, getProps) {

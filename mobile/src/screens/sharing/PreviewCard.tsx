@@ -5,8 +5,8 @@ import {
   reminderLabel,
   repeatLabel,
   type SessionPreview,
-} from "./eventDraft";
-import { Btn, Tag, c, role, s } from "./ui";
+} from "../../features/records/eventDraft";
+import { Btn, Tag, c, role, s } from "../../shared/ui";
 
 export function PreviewCard({
   preview,

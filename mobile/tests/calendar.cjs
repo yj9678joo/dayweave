@@ -59,8 +59,8 @@ Module._load = function (name, ...args) {
     };
   return normal.call(this, name, ...args);
 };
-const { CalendarStore } = require("../src/store.ts");
-const { CalendarStore: WebCalendarStore } = require("../src/store.web.ts");
+const { CalendarStore } = require("../src/features/sync/store.ts");
+const { CalendarStore: WebCalendarStore } = require("../src/features/sync/store.web.ts");
 const {
   dates,
   fresh,
@@ -68,14 +68,14 @@ const {
   occurs,
   visibleOn,
   rosterChanges,
-} = require("../src/domain.ts");
-const { csvRow, rowForMonth } = require("../src/rosterRows.ts");
+} = require("../src/shared/domain.ts");
+const { csvRow, rowForMonth } = require("../src/features/roster/rosterRows.ts");
 const {
   buildCalendarGridDays,
   formatKoreanLunar,
   formatSharedTime,
-  summarizeFilters,
-} = require("../src/lunar.ts");
+} = require("../src/features/calendar/lunar.ts");
+const { summarizeFilters } = require("../src/features/calendar/calendarFilters.ts");
 Module._load = normal;
 const shift = {
   ...fresh("2028-02-29", "shift"),

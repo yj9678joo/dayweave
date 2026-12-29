@@ -4,23 +4,23 @@
 
 [출시 계획](dayweave-ios-launch-plan.md) · [WBS](dayweave-implementation-wbs.md) · [베타 운영](beta-operations.md)
 
-한국어 iPhone 베타 앱의 화면 구조, 상태 전환, 레이아웃과 입력·예외 규칙을 정의한다. [진입점](../mobile/src/app/index.tsx)과 기능별 컴포넌트([공통 UI](../mobile/src/ui.tsx), [기록 편집](../mobile/src/Editor.tsx), [근무표 등록](../mobile/src/Roster.tsx), [사진 영역 선택](../mobile/src/PhotoRows.tsx), [상대·공동 약속](../mobile/src/Pair.tsx))를 기준으로 작성했으며, 서버 계약은 [API 명세서](03-api-spec.md), 로컬·서버 데이터 구조는 [ERD 설계](04-erd.md)를 따른다.
+한국어 iPhone 베타 앱의 화면 구조, 상태 전환, 레이아웃과 입력·예외 규칙을 정의한다. [진입점](../mobile/src/app/index.tsx)과 기능별 컴포넌트([공통 UI](../mobile/src/shared/ui.tsx), [기록 편집](../mobile/src/screens/record-editor/Editor.tsx), [근무표 등록](../mobile/src/screens/roster/Roster.tsx), [사진 영역 선택](../mobile/src/screens/roster/PhotoRows.tsx), [상대·공동 약속](../mobile/src/screens/sharing/Pair.tsx))를 기준으로 작성했으며, 서버 계약은 [API 명세서](03-api-spec.md), 로컬·서버 데이터 구조는 [ERD 설계](04-erd.md)를 따른다.
 
 <a id="overview"></a>
 ## 화면 구성과 전환 흐름
 
-앱은 [앱 설정](../mobile/app.json)에서 iPhone 전용(`supportsTablet: false`), 세로 방향(`portrait`), 라이트 모드(`light`)로 고정한다. [Expo Router 레이아웃](../mobile/src/app/_layout.tsx)은 기본 네비게이션 헤더를 숨기고(`headerShown: false`), 단일 경로(`/`) 안에서 세션 소유자(`owner`)와 작업 상태(`settings`, `conflicts`, `edit`, `roster`, `tab`)에 따라 화면과 인라인 카드를 전환한다. 계정이 바뀌면 `<Calendar key={owner} />`를 새로 마운트해 메모리 상태와 계정별 SQLite 파일(`calendar-{owner}.db`)을 격리한다.
+앱은 [앱 설정](../mobile/app.json)에서 iPhone 전용(`supportsTablet: false`), 세로 방향(`portrait`), 라이트 모드(`light`)로 고정한다. [Expo Router 레이아웃](../mobile/src/app/_layout.tsx)은 기본 네비게이션 헤더를 숨기고(`headerShown: false`), 단일 경로(`/`) 안에서 세션 소유자(`owner`)와 작업 상태(`settings`, `conflicts`, `edit`, `roster`, `tab`)에 따라 화면과 인라인 카드를 전환한다. 계정이 바뀌면 `<CalendarScreen key={owner} />`를 새로 마운트해 메모리 상태와 계정별 SQLite 파일(`calendar-{owner}.db`)을 격리한다.
 
 | 화면 ID | 화면·패널명 | 구현 위치 | 진입 조건 | 연동 API · 저장소 | 관련 WBS |
 |---|---|---|---|---|---|
-| [SCR-01](#scr-01) | 진입 및 Apple 로그인 | [`app/index.tsx`](../mobile/src/app/index.tsx) (`Home`) | 서버 환경변수 존재 + 미로그인(`owner === null \| ""`) | [API-01](03-api-spec.md#api-01), SecureStore | [WBS 03](02-development-roadmap.md#wbs-03) |
-| [SCR-02](#scr-02) | 메인 캘린더 및 일간 목록 | [`app/index.tsx`](../mobile/src/app/index.tsx) (`Calendar`) | 로그인 완료(`owner = UUID`) 또는 기기 전용(`owner = "local"`) | [API-02](03-api-spec.md#api-02), [SQLite](04-erd.md#local), [로컬 알림](../mobile/src/reminders.ts) | [WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) |
-| [SCR-03](#scr-03) | 계정 및 동기화 패널 | [`app/index.tsx`](../mobile/src/app/index.tsx) (`settings`) | 우측 상단 설정 버튼 | [API-01](03-api-spec.md#api-01) · [02](03-api-spec.md#api-02) · [07](03-api-spec.md#api-07) | [WBS 03](02-development-roadmap.md#wbs-03) · [10](02-development-roadmap.md#wbs-10) |
-| [SCR-04](#scr-04) | 동기화 충돌 해결 카드 | [`app/index.tsx`](../mobile/src/app/index.tsx) (`conflicts`) | SQLite `conflicts` 테이블에 1건 이상 존재 시 자동 노출 | [API-02](03-api-spec.md#api-02), [SQLite `conflicts`](04-erd.md#local) | [WBS 05](02-development-roadmap.md#wbs-05) |
-| [SCR-05](#scr-05) | 기록 편집 화면 | [`Editor.tsx`](../mobile/src/Editor.tsx) | `+`에서 유형 선택 또는 일간 패널에서 편집 | [API-02](03-api-spec.md#api-02), [Entry 본문](04-erd.md#entry), 로컬 알림 | [WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) |
-| [SCR-06](#scr-06) | 월간 근무표 등록 화면 | [`Roster.tsx`](../mobile/src/Roster.tsx), [`rosterRows.ts`](../mobile/src/rosterRows.ts) | 왼쪽 메뉴의 `근무표 첨부` | [API-02](03-api-spec.md#api-02), 기기 CSV 파싱 | [WBS 08](02-development-roadmap.md#wbs-08) |
-| [SCR-07](#scr-07) | 사진 근무표 영역 지정 패널 | [`PhotoRows.tsx`](../mobile/src/PhotoRows.tsx) | `SCR-06`에서 `사진에서 근무 읽기`로 이미지 선택 완료 시 | [API-06](03-api-spec.md#api-06), 기기 이미지 크롭 | [WBS 09](02-development-roadmap.md#wbs-09) · [10](02-development-roadmap.md#wbs-10) |
-| [SCR-08](#scr-08) | 상대 일정 및 공동 약속 패널 | [`Pair.tsx`](../mobile/src/Pair.tsx) | 설정에서 공유 관리 열기 | [API-03](03-api-spec.md#api-03) · [04](03-api-spec.md#api-04) · [05](03-api-spec.md#api-05) | [WBS 07](02-development-roadmap.md#wbs-07) |
+| [SCR-01](#scr-01) | 진입 및 Apple 로그인 | [`SignInScreen.tsx`](../mobile/src/screens/sign-in/SignInScreen.tsx) | 서버 환경변수 존재 + 미로그인(`owner === null \| ""`) | [API-01](03-api-spec.md#api-01), SecureStore | [WBS 03](02-development-roadmap.md#wbs-03) |
+| [SCR-02](#scr-02) | 메인 캘린더 및 일간 목록 | [`CalendarScreen.tsx`](../mobile/src/screens/calendar/CalendarScreen.tsx) | 로그인 완료(`owner = UUID`) 또는 기기 전용(`owner = "local"`) | [API-02](03-api-spec.md#api-02), [SQLite](04-erd.md#local), [로컬 알림](../mobile/src/features/reminders/reminders.ts) | [WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) |
+| [SCR-03](#scr-03) | 계정 및 동기화 패널 | [`SettingsPanel.tsx`](../mobile/src/screens/settings/SettingsPanel.tsx) | 우측 상단 설정 버튼 | [API-01](03-api-spec.md#api-01) · [02](03-api-spec.md#api-02) · [07](03-api-spec.md#api-07) | [WBS 03](02-development-roadmap.md#wbs-03) · [10](02-development-roadmap.md#wbs-10) |
+| [SCR-04](#scr-04) | 동기화 충돌 해결 카드 | [`ConflictCard.tsx`](../mobile/src/screens/sync/ConflictCard.tsx) | SQLite `conflicts` 테이블에 1건 이상 존재 시 자동 노출 | [API-02](03-api-spec.md#api-02), [SQLite `conflicts`](04-erd.md#local) | [WBS 05](02-development-roadmap.md#wbs-05) |
+| [SCR-05](#scr-05) | 기록 편집 화면 | [`Editor.tsx`](../mobile/src/screens/record-editor/Editor.tsx) | `+`에서 유형 선택 또는 일간 패널에서 편집 | [API-02](03-api-spec.md#api-02), [Entry 본문](04-erd.md#entry), 로컬 알림 | [WBS 04](02-development-roadmap.md#wbs-04) · [06](02-development-roadmap.md#wbs-06) |
+| [SCR-06](#scr-06) | 월간 근무표 등록 화면 | [`Roster.tsx`](../mobile/src/screens/roster/Roster.tsx), [`rosterRows.ts`](../mobile/src/features/roster/rosterRows.ts) | 왼쪽 메뉴의 `근무표 첨부` | [API-02](03-api-spec.md#api-02), 기기 CSV 파싱 | [WBS 08](02-development-roadmap.md#wbs-08) |
+| [SCR-07](#scr-07) | 사진 근무표 영역 지정 패널 | [`PhotoRows.tsx`](../mobile/src/screens/roster/PhotoRows.tsx) | `SCR-06`에서 `사진에서 근무 읽기`로 이미지 선택 완료 시 | [API-06](03-api-spec.md#api-06), 기기 이미지 크롭 | [WBS 09](02-development-roadmap.md#wbs-09) · [10](02-development-roadmap.md#wbs-10) |
+| [SCR-08](#scr-08) | 상대 일정 및 공동 약속 패널 | [`Pair.tsx`](../mobile/src/screens/sharing/Pair.tsx) | 설정에서 공유 관리 열기 | [API-03](03-api-spec.md#api-03) · [04](03-api-spec.md#api-04) · [05](03-api-spec.md#api-05) | [WBS 07](02-development-roadmap.md#wbs-07) |
 
 ```mermaid
 flowchart TD
@@ -47,7 +47,7 @@ flowchart TD
 <a id="tokens"></a>
 ## 공통 레이아웃과 디자인 토큰
 
-현재 앱은 [React Native 기본 컴포넌트와 StyleSheet](../mobile/src/ui.tsx)로 구현되어 있다. 월간 달력은 화면 높이에 맞추고 일간 목록과 편집기 본문은 각각 스크롤한다. 향후 네이티브 UI 라이브러리(`React Native Reusables` + `NativeWind` + `lucide-react-native`) 도입 여부는 [개발 스택의 검증 기준](01-development-stack.md#ui) 통과 후 결정한다.
+현재 앱은 [React Native 기본 컴포넌트와 StyleSheet](../mobile/src/shared/ui.tsx)로 구현되어 있다. 월간 달력은 화면 높이에 맞추고 일간 목록과 편집기 본문은 각각 스크롤한다. 향후 네이티브 UI 라이브러리(`React Native Reusables` + `NativeWind` + `lucide-react-native`) 도입 여부는 [개발 스택의 검증 기준](01-development-stack.md#ui) 통과 후 결정한다.
 
 ### 색상 토큰 (`c`)
 
@@ -193,7 +193,7 @@ flowchart TD
    - 날짜가 `YYYY-MM-DD` 형식이 아니거나 해당 월에 존재하지 않는 일자(예: 평년 `02-29`, `04-31`)이면 `"날짜를 확인해 주세요."` 오류를 표시한다.
    - 공백을 제외한 이름이 비어 있으면 `"이름을 입력해 주세요."` 오류를 표시한다.
    - 시작·종료 중 하나만 입력했거나, `00:00`~`23:59` 범위를 벗어나거나, 두 시각이 서로 같으면 `"시작·종료 시간을 HH:MM으로 입력해 주세요."` 오류를 표시한다.
-3. **로컬 알림 예약 (`remind === true`)**: 저장 직후 iOS 알림 권한을 요청하고 [알림 모듈](../mobile/src/reminders.ts)이 향후 365일 이내·최대 60건의 예정 시각을 재계산해 기기 알림을 갱신한다. 종일 일정에 알림을 켜면 당일 `09:00`에 울린다.
+3. **로컬 알림 예약 (`remind === true`)**: 저장 직후 iOS 알림 권한을 요청하고 [알림 모듈](../mobile/src/features/reminders/reminders.ts)이 향후 365일 이내·최대 60건의 예정 시각을 재계산해 기기 알림을 갱신한다. 종일 일정에 알림을 켜면 당일 `09:00`에 울린다.
 4. **공개 범위 보호**: 기본값은 항상 `비공개`(`private`)다. 투두·디데이·하루 기록(기분·강도)·근무 코드는 공개 범위 선택 UI 자체가 없으며 서버 [상대 일정 조회](03-api-spec.md#api-04)에서도 제외된다.
 
 <a id="scr-06"></a>

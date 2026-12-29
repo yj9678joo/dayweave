@@ -1,18 +1,28 @@
 import { useState, useEffect, useRef } from "react";
 import { View, Text, Alert, Pressable } from "react-native";
-import { backend } from "./backend";
-import { Btn, Field, Tag, role, s, message, type RoleKey } from "./ui";
-import { visibleOn, type Entry } from "./domain";
+import { backend } from "../../shared/backend";
+import {
+  Btn,
+  Field,
+  Tag,
+  role,
+  s,
+  message,
+  type RoleKey,
+} from "../../shared/ui";
+import { visibleOn, type Entry } from "../../shared/domain";
 import {
   createPartnerAuthority,
-  isPartnerDetailEditable,
-  previewVisibleOn,
   visiblePreviewsForPartnerSnapshot,
   type PartnerAccessSnapshot,
   type PartnerAuthority,
-  type SessionPreview,
   type SharedAppointmentRow,
-} from "./eventDraft";
+} from "../../features/sharing/partnerAccess";
+import {
+  isPartnerDetailEditable,
+  previewVisibleOn,
+  type SessionPreview,
+} from "../../features/records/eventDraft";
 import { PreviewCard } from "./PreviewCard";
 
 type Appointment = SharedAppointmentRow;

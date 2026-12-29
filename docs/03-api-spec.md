@@ -6,7 +6,7 @@
 
 ## 호출 규칙
 
-이 명세는 [모바일 클라이언트](../mobile/src/backend.ts)가 사용하는 Supabase SDK 호출과 [DB 함수](../supabase/migrations/202612110001_calendar.sql), [Edge Functions](../supabase/functions/)의 계약을 기술한다. 기준 주소는 `EXPO_PUBLIC_SUPABASE_URL`이다. 기기 전용 모드는 아래 서버 호출을 생략한다.
+이 명세는 [모바일 클라이언트](../mobile/src/shared/backend.ts)가 사용하는 Supabase SDK 호출과 [DB 함수](../supabase/migrations/202612110001_calendar.sql), [Edge Functions](../supabase/functions/)의 계약을 기술한다. 기준 주소는 `EXPO_PUBLIC_SUPABASE_URL`이다. 기기 전용 모드는 아래 서버 호출을 생략한다.
 
 | 종류 | SDK와 경로 | 응답 처리 |
 |---|---|---|
@@ -29,7 +29,7 @@ SDK가 공개 키(`apikey`)와 로그인 후 사용자 토큰(`Authorization: Be
 <a id="api-02"></a>
 ## API-02 · 개인 기록 저장과 조회
 
-[WBS 04](02-development-roadmap.md#wbs-04) · [05](02-development-roadmap.md#wbs-05) · [06](02-development-roadmap.md#wbs-06) · [08](02-development-roadmap.md#wbs-08) · [Entry 필드](04-erd.md#entry) · [동기화 코드](../mobile/src/store.ts)
+[WBS 04](02-development-roadmap.md#wbs-04) · [05](02-development-roadmap.md#wbs-05) · [06](02-development-roadmap.md#wbs-06) · [08](02-development-roadmap.md#wbs-08) · [Entry 필드](04-erd.md#entry) · [동기화 코드](../mobile/src/features/sync/store.ts)
 
 ### POST /rest/v1/rpc/apply_entry
 
@@ -73,7 +73,7 @@ SDK가 공개 키(`apikey`)와 로그인 후 사용자 토큰(`Authorization: Be
 <a id="api-03"></a>
 ## API-03 · 초대와 연결
 
-[WBS 07](02-development-roadmap.md#wbs-07) · [관계 제약](04-erd.md#server) · [공유 클라이언트](../mobile/src/Pair.tsx)
+[WBS 07](02-development-roadmap.md#wbs-07) · [관계 제약](04-erd.md#server) · [공유 클라이언트](../mobile/src/screens/sharing/Pair.tsx)
 
 | 호출 | 입력 | 성공과 실패 |
 |---|---|---|
@@ -138,7 +138,7 @@ SDK가 공개 키(`apikey`)와 로그인 후 사용자 토큰(`Authorization: Be
 | 503 | 서버 OCR 키 미설정 | 서버 설정 확인 전 수동·CSV 사용 |
 | 502 | 외부 처리 실패 등 | 이미 예약된 사용량을 고려해 재시도 여부 결정 |
 
-인식 결과는 [근무표 모듈](../mobile/src/Roster.tsx)의 편집값으로만 사용한다. 확정 후 [API-02](#api-02)로 기록을 전송한다.
+인식 결과는 [근무표 모듈](../mobile/src/screens/roster/Roster.tsx)의 편집값으로만 사용한다. 확정 후 [API-02](#api-02)로 기록을 전송한다.
 
 <a id="api-07"></a>
 ## API-07 · 계정 삭제

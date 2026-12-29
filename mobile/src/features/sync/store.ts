@@ -1,7 +1,7 @@
 import * as SQLite from "expo-sqlite";
 import { randomUUID } from "expo-crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { validate, type Entry, type Item } from "./domain";
+import { validate, type Entry, type Item } from "../../shared/domain";
 
 type Pending = {
   seq: number;
